@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d24">
+  <meta name="description" content="ProudGeonZer0QuizX1 - Challenge your knowledge.">
+  <title>ProudGeonZer0QuizX1</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    
+    
+<!-- PROUD GEON LOADING SCREEN -->
+<div id="pgzx1-loader" class="pg-loader" role="status" aria-live="polite" aria-label="Loading Proud Geon Quiz">
+
+  <div class="loader-content">
+
+    <div class="loader-brand">
+      <div class="loader-logo">PG</div>
+      <h1>PROUD GEON</h1>
+      <span>ZER0QUIZX1</span>
+    </div>
+
+    <div class="loader-energy">
+      <div class="energy-ring">
+        <div class="energy-inner">
+          <span class="energy-symbol">✦</span>
+          <strong id="loader-percent" aria-label="Loading progress">0%</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="loader-status">
+      <span class="loading-dot"></span>
+      <span id="loader-status-text">INITIALIZING GAME...</span>
+    </div>
+
+    <div class="loader-progress">
+      <div class="loader-progress-fill"
+           id="loader-progress-fill" role="progressbar" aria-label="Application loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    </div>
+
+    <div class="loader-motivation">
+      <span class="motivation-label">✦ YOUR DAILY INSPIRATION</span>
+      <p id="loader-quote">
+        Every expert was once a beginner.
+      </p>
+    </div>
+
+    <div class="loader-footer">
+      <span>RISE</span>
+      <span class="footer-divider">•</span>
+      <span>LEARN</span>
+      <span class="footer-divider">•</span>
+      <span>CONQUER</span>
+    </div>
+
+  </div>
+
+  <div class="loader-glow glow-one"></div>
+  <div class="loader-glow glow-two"></div>
+
+</div>
+<!-- END LOADING SCREEN -->
+
+  <div class="app-shell">
+
+    <!-- HEADER -->
+    <header class="topbar">
+      <a href="#" class="brand" aria-label="Proud Geon home">
+        <div class="brand-icon">PG</div>
+        <div class="brand-name">
+          <strong>PROUD GEON</strong>
+          <span>ZER0QUIZX1</span>
+        </div>
+      </a>
+
+      <div class="header-actions">
+        <button class="icon-btn" onclick="openNotifications()" aria-label="Notifications">♧</button>
+        <button class="icon-btn" onclick="openSettings()" aria-label="Settings">⚙</button>
+        <button class="icon-btn" onclick="openPlayerProfile()" aria-label="Profile">♙</button>
+      </div>
+    </header>
+
+    <main>
+
+      <!-- HERO SECTION -->
+      <section class="hero">
+        <div class="hero-content">
+          <span class="eyebrow">WELCOME BACK, PLAYER!</span>
+          <h1>Ready to <span>Play?</span></h1>
+          <p>Challenge your knowledge. Discover your potential.</p>
+
+          <button class="primary-btn" onclick="openGameModes()">
+            EXPLORE GAME MODES
+            <span>→</span>
+          </button>
+        </div>
+
+        <div class="hero-decoration" aria-hidden="true">
+          <div class="orbit orbit-one"></div>
+          <div class="orbit orbit-two"></div>
+          <div class="hero-symbol">?</div>
+        </div>
+      </section>
+
+      <!-- DAILY CHALLENGE -->
+      <section class="daily-card">
+        <div class="daily-content">
+          <span class="daily-label">★ DAILY CHALLENGE</span>
+          <h2>Test Your Knowledge</h2>
+          <p>Complete today's challenge and earn rewards.</p>
+          <button class="gold-btn" onclick="startDailyChallenge()">
+            PLAY CHALLENGE <span>→</span>
+          </button>
+        </div>
+
+        <div class="daily-art" aria-hidden="true">
+          <span>🏆</span>
+        </div>
+
+        <span class="new-label">NEW</span>
+      </section>
+
+      <!-- QUICK ACCESS -->
+      <section class="section">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">DISCOVER</span>
+            <h2>Quick Access</h2>
+          </div>
+        </div>
+
+        <div class="quick-grid">
+
+          <button class="feature-card blue-card"
+            onclick="openGameModes()">
+            <span class="feature-icon">🎮</span>
+            <strong>PLAY GAME</strong>
+            <small>Start a quiz</small>
+            <span class="card-arrow">↗</span>
+          </button>
+
+          <button class="feature-card cyan-card"
+            onclick="openCategories()">
+            <span class="feature-icon">📚</span>
+            <strong>CATEGORIES</strong>
+            <small>Choose a subject</small>
+            <span class="card-arrow">↗</span>
+          </button>
+
+          <button class="feature-card gold-card"
+            onclick="openLeaderboard()">
+            <span class="feature-icon">🏆</span>
+            <strong>LEADERBOARD</strong>
+            <small>View rankings</small>
+            <span class="card-arrow">↗</span>
+          </button>
+
+          <button class="feature-card purple-card"
+            onclick="openProgressDashboard()">
+            <span class="feature-icon">📊</span>
+            <strong>MY PROGRESS</strong>
+            <small>Track achievements</small>
+            <span class="card-arrow">↗</span>
+          </button>
+
+        </div>
+      </section>
+
+      <!-- PLAYER STATISTICS -->
+      <section class="section stats-section">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">YOUR PERFORMANCE</span>
+            <h2>Player Statistics</h2>
+          </div>
+          <button class="text-btn" onclick="openProgressDashboard()">
+            View all →
+          </button>
+        </div>
+
+        <div class="stats-grid">
+
+          <div class="stat-card">
+            <div class="stat-icon blue-icon">✓</div>
+            <div>
+              <strong id="statPlayed">0</strong>
+              <span>Played</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon gold-icon">★</div>
+            <div>
+              <strong id="statXP">0</strong>
+              <span>XP Points</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon green-icon">◎</div>
+            <div>
+              <strong id="statAccuracy">0%</strong>
+              <span>Accuracy</span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ACHIEVEMENTS -->
+      <section class="achievement-banner">
+        <div>
+          <span class="eyebrow">KEEP GOING!</span>
+          <h2>Unlock Your Potential</h2>
+          <p>Every question brings you closer to mastery.</p>
+        </div>
+        <button class="achievement-btn" onclick="openAchievements()">
+          View Awards →
+        </button>
+      </section>
+
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" onclick="navigateTo('home')">
+        <span>⌂</span>
+        <small>Home</small>
+      </button>
+
+      <button class="nav-item" onclick="navigateTo('modes')">
+        <span>▤</span>
+        <small>Modes</small>
+      </button>
+
+      <button class="nav-item" onclick="navigateTo('awards')">
+        <span>♜</span>
+        <small>Awards</small>
+      </button>
+
+      <button class="nav-item" onclick="navigateTo('profile')">
+        <span>♙</span>
+        <small>Profile</small>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- DYNAMIC CONTENT MODAL -->
+  <dialog id="appModal" class="app-modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">Welcome</h2>
+      <button class="modal-close" onclick="closeModal()"
+        aria-label="Close">✕</button>
+    </div>
+    <div id="modalContent" class="modal-content"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/app.js" defer></script>
+  <script src="js/loader.js" defer></script>
+</body>
+</html>
