@@ -7,6 +7,21 @@ Open `index.html` in a modern browser, or serve this folder with a local/static 
 - `index.html` — application markup
 - `css/style.css` — responsive layout, themes, and animation styles
 - `js/app.js` — home screen, modal, theme, navigation, and statistics logic
-- `js/loader.js` — isolated 1–100 loading controller
+- `js/loader.js` — isolated loading controller with a 10-second minimum display
+
+## Loader contract
+- The loader stays visible for at least 10 seconds from its actual start time while the application initializes normally in the background.
+- `js/app.js` publishes `window.PGZX1App` (`loaded`, `ready`, `error`) and dispatches `pgzx1:app-ready` only after theme and player-statistics initialization succeed. `pgzx1:app-error` reports a failed initialization.
+- On the normal path, the loader hides only after the minimum duration and a successful `pgzx1:app-ready` signal. Resource `load`/fallback events never count as application readiness, and progress never reaches 100% before that signal.
+- Keep `js/app.js` before `js/loader.js` (both `defer`) so the loader can distinguish a loaded application from a script that failed to load.
 
 No external libraries or package installation are required by the supplied V1 project.
+
+## Tests
+Run the dependency-free Node.js test harness:
+
+```
+node tests/loader.test.cjs
+```
+
+It uses a deterministic fake clock and mocked DOM to verify loader timing, readiness gating, duplicate-completion protection, reduced motion, themes, statistics, and quiz integration events. A real-browser/device test is still required for visual and end-to-end verification.
