@@ -9,6 +9,9 @@ Open `index.html` in a modern browser, or serve this folder with a local/static 
 - `js/app.js` — home screen, modal, theme, navigation, and statistics logic
 - `js/loader.js` — isolated loading controller with a 10-second minimum display
 - `js/core/store.js` — centralized player state, persistence, migration, and safe reset
+- `js/data/questions.js` — static question bank (25 questions, 5 categories)
+- `js/game/quiz-engine.js` — pure quiz/scoring logic, no DOM
+- `js/systems/play.js` — quiz UI, timer, and result recording
 - `tests/loader.test.cjs` — dependency-free regression suite
 - `.github/workflows/test.yml` — CI running syntax checks and the suite
 
@@ -45,3 +48,13 @@ API: `getState`, `getStats`, `setTheme`, `updateSettings`, `updateProfile`, `rec
 - Achievement and collection writes are idempotent.
 - A legacy `pgzx1_home_theme` key is migrated automatically.
 - If `localStorage` is unavailable or full, the store continues in memory and reports `isMemoryOnly()`.
+
+## Play system
+Five modes share one engine: Classic (10 Q), Timed (10 Q / 15s), Practice (5 Q), Survival (20 Q / 10s), Random (10 Q).
+
+`window.PGZX1QuizEngine` is pure logic — no DOM — so scoring is unit-tested directly:
+`createSession`, `current`, `isLast`, `answer`, `advance`, `summarize`, `end`.
+
+Scoring: 100 points and 10 XP per correct answer, +5 per best streak. Running out of time counts as a wrong answer. A question can only be answered once, and a session cannot be scored twice.
+
+Finished runs are written through `PGZX1Store.recordResult()`, which updates stats, best score, and history in one place. Abandoned runs with no answers are never recorded.

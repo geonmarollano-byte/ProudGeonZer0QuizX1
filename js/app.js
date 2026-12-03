@@ -78,44 +78,42 @@ function initializeDialogBehaviour() {
 /* ---------- GAME MODES ---------- */
 
 function openGameModes() {
+  if (window.PGZX1Play) {
+    window.PGZX1Play.openModes();
+    return;
+  }
+
   openModal("Choose Game Mode", `
-    <button class="modal-option" onclick="launchGameMode('classic')">
-      🎮 Classic Mode
-    </button>
-    <button class="modal-option" onclick="launchGameMode('timed')">
-      ⏱️ Timed Challenge
-    </button>
-    <button class="modal-option" onclick="launchGameMode('practice')">
-      📚 Practice Mode
-    </button>
-    <button class="modal-option" onclick="launchGameMode('survival')">
-      ⚡ Survival Mode
-    </button>
-    <button class="modal-option" onclick="launchGameMode('random')">
-      🎲 Random Quiz
-    </button>
+    <p>The quiz engine has not finished loading.</p>
+    <p>Please reload the page to try again.</p>
   `);
 }
 
 function launchGameMode(mode) {
-  closeModal();
-
-  // Connect this event to your existing quiz engine.
+  // Keep the integration event for any external module that listens,
+  // then actually start the game instead of stopping at a toast.
   window.dispatchEvent(new CustomEvent("pgzx1:launch-game", {
     detail: { mode }
   }));
 
-  showToast(`Selected ${mode} mode. Connect your quiz engine.`);
+  if (window.PGZX1Play) {
+    window.PGZX1Play.start(mode);
+    return;
+  }
+
+  showToast("Game engine is not ready.");
 }
 
 /* ---------- DAILY CHALLENGE ---------- */
 
 function startDailyChallenge() {
-  window.dispatchEvent(
-    new CustomEvent("pgzx1:daily-challenge")
-  );
+  // The daily challenge is a real short run, not a placeholder event.
+  if (window.PGZX1Play) {
+    window.PGZX1Play.start("practice");
+    return;
+  }
 
-  showToast("Daily Challenge selected!");
+  showToast("Daily challenge is not available yet.");
 }
 
 /* ---------- CATEGORIES ---------- */
@@ -141,13 +139,12 @@ function openCategories() {
 }
 
 function selectCategory(category) {
-  closeModal();
+  if (window.PGZX1Play) {
+    window.PGZX1Play.startForCategory(category);
+    return;
+  }
 
-  window.dispatchEvent(new CustomEvent("pgzx1:select-category", {
-    detail: { category }
-  }));
-
-  showToast(`${category} selected!`);
+  showToast(`${category} is not available yet.`);
 }
 
 /* ---------- LEADERBOARD ---------- */
