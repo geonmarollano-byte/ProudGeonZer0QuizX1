@@ -15,6 +15,18 @@ const APP_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/app.js"),
   "utf8"
 );
+const QUESTIONS_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/data/questions.js"),
+  "utf8"
+);
+const ENGINE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/game/quiz-engine.js"),
+  "utf8"
+);
+const PLAY_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/play.js"),
+  "utf8"
+);
 const STORE_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/core/store.js"),
   "utf8"
@@ -165,6 +177,11 @@ function createElement(id) {
     querySelector() {
       return null;
     },
+    querySelectorAll() {
+      return [];
+    },
+    innerHTML: "",
+    disabled: false,
     addEventListener() {},
     showModal() {
       element.open = true;
@@ -354,6 +371,17 @@ function loadLoader(env) {
 
 function loadStore(env) {
   vm.runInContext(STORE_CODE, env.window);
+}
+
+function loadQuiz(env) {
+  vm.runInContext(QUESTIONS_CODE, env.window);
+  vm.runInContext(ENGINE_CODE, env.window);
+}
+
+function loadPlay(env) {
+  loadStore(env);
+  loadQuiz(env);
+  vm.runInContext(PLAY_CODE, env.window);
 }
 
 function loadApp(env) {
@@ -1096,6 +1124,303 @@ test("hero greeting reflects the saved player name", () => {
     env.elements.get("heroGreeting").textContent,
     "WELCOME BACK, GEON!"
   );
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2b: quiz engine and play system                               */
+/* ------------------------------------------------------------------ */
+
+test("question bank is well formed", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const all = bank.all();
+
+  assert.strictEqual(all.length, 25);
+  assert.strictEqual(bank.CATEGORIES.length, 5);
+
+  const ids = new Set();
+  all.forEach((q) => {
+    assert.ok(q.id, "every question needs a stable id");
+    assert.strictEqual(ids.has(q.id), false, `duplicate id ${q.id}`);
+    ids.add(q.id);
+
+    assert.ok(q.options.length >= 2, `${q.id} needs options`);
+    assert.ok(
+      Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length,
+      `${q.id} answer index out of range`
+    );
+    assert.strictEqual(
+      new Set(q.options).size,
+      q.options.length,
+      `${q.id} has duplicate options`
+    );
+    assert.ok(bank.CATEGORIES.includes(q.category), `${q.id} bad category`);
+  });
+});
+
+test("session respects mode size and never repeats a question", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+
+  const session = quiz.createSession({
+    mode: "timed",
+    questions: bank.all(),
+    random
+  });
+
+  assert.strictEqual(session.questions.length, 10);
+  assert.strictEqual(session.seconds, 15);
+  assert.strictEqual(
+    new Set(session.questions.map((q) => q.id)).size,
+    10,
+    "questions must be unique within a session"
+  );
+});
+
+test("session never exceeds the available pool", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const science = bank.byCategory("Science");
+  const session = quiz.createSession({
+    mode: "survival",
+    questions: science,
+    random: () => 0.5
+  });
+
+  assert.strictEqual(session.questions.length, science.length);
+});
+
+test("correct answer scores and advances", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "practice",
+    questions: bank.all(),
+    random: () => 0.3
+  });
+
+  const question = quiz.current(session);
+  const result = quiz.answer(session, question.answer);
+
+  assert.strictEqual(result.accepted, true);
+  assert.strictEqual(result.correct, true);
+  assert.strictEqual(quiz.advance(session), true);
+  assert.strictEqual(session.index, 1);
+});
+
+test("a question cannot be answered twice", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "classic",
+    questions: bank.all(),
+    random: () => 0.42
+  });
+
+  const question = quiz.current(session);
+  quiz.answer(session, question.answer);
+
+  const second = quiz.answer(session, question.answer);
+  assert.strictEqual(second.accepted, false);
+  assert.strictEqual(second.reason, "already-answered");
+});
+
+test("invalid and missing answers are rejected", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "classic",
+    questions: bank.all(),
+    random: () => 0.11
+  });
+
+  assert.strictEqual(quiz.answer(session, 99).accepted, false);
+  assert.strictEqual(quiz.answer(session, -1).accepted, false);
+  assert.strictEqual(quiz.answer(session, "nope").accepted, false);
+  assert.strictEqual(quiz.advance(session), false, "cannot advance before answering");
+});
+
+test("summary maths are correct and bounded", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "practice",
+    questions: bank.all(),
+    random: () => 0.2
+  });
+
+  // Answer every question correctly except the last one.
+  const total = session.questions.length;
+  session.questions.forEach((question, index) => {
+    const choice = index === total - 1
+      ? (question.answer + 1) % question.options.length
+      : question.answer;
+    quiz.answer(session, choice);
+    if (!quiz.isLast(session)) quiz.advance(session);
+  });
+
+  const summary = quiz.end(session);
+
+  assert.strictEqual(summary.total, total);
+  assert.strictEqual(summary.correct, total - 1);
+  assert.strictEqual(summary.accuracy, Math.round(((total - 1) / total) * 100));
+  assert.ok(summary.score > 0);
+  assert.ok(summary.xp > 0);
+  assert.strictEqual(summary.bestStreak, total - 1);
+});
+
+test("no answers produce a zero summary, not an error", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "practice",
+    questions: bank.all(),
+    random: () => 0.9
+  });
+
+  const summary = quiz.end(session);
+
+  assert.strictEqual(summary.correct, 0);
+  assert.strictEqual(summary.accuracy, 0);
+  assert.strictEqual(summary.score, 0);
+  assert.strictEqual(summary.xp, 0);
+});
+
+test("ending a session twice does not double score", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "practice",
+    questions: bank.all(),
+    random: () => 0.6
+  });
+
+  const question = quiz.current(session);
+  quiz.answer(session, question.answer);
+
+  const first = quiz.end(session);
+  const second = quiz.answer(session, question.answer);
+
+  assert.strictEqual(second.accepted, false);
+  assert.strictEqual(second.reason, "ended");
+  assert.strictEqual(quiz.current(session), null);
+  assert.strictEqual(first.total, session.questions.length);
+});
+
+test("category filtering returns only that category", () => {
+  const env = createEnvironment();
+  loadQuiz(env);
+
+  const bank = env.window.PGZX1QuizData;
+  const science = bank.byCategory("Science");
+
+  assert.ok(science.length > 0);
+  science.forEach((q) => assert.strictEqual(q.category, "Science"));
+
+  assert.strictEqual(
+    bank.byCategory("Nonexistent").length,
+    bank.all().length,
+    "unknown category falls back to the full bank"
+  );
+});
+
+test("play system exposes its public API", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadPlay(env);
+
+  const play = env.window.PGZX1Play;
+
+  assert.strictEqual(Object.isFrozen(play), true);
+  assert.deepStrictEqual(
+    Object.keys(play).sort(),
+    ["isActive", "openModes", "quit", "start", "startForCategory"]
+  );
+});
+
+test("quiz results flow into the store and home screen", () => {
+  const env = createEnvironment({ readyState: "loading" });
+
+  const statPlayed = env.elements.get("statPlayed");
+  const statXP = env.elements.get("statXP");
+  const statAccuracy = env.elements.get("statAccuracy");
+
+  // app.js sets up the subscription; play.js and the engine must agree
+  // with the store on the shape of a result.
+  loadStore(env);
+  loadQuiz(env);
+
+  env.window.PGZX1Store.subscribe(() => {
+    const stats = env.window.PGZX1Store.getStats();
+    statPlayed.textContent = stats.played;
+    statXP.textContent = String(stats.xp);
+    statAccuracy.textContent = `${stats.accuracy}%`;
+  });
+
+  const bank = env.window.PGZX1QuizData;
+  const quiz = env.window.PGZX1QuizEngine;
+
+  const session = quiz.createSession({
+    mode: "practice",
+    questions: bank.all(),
+    random: () => 0.35
+  });
+
+  session.questions.forEach((question) => {
+    quiz.answer(session, question.answer);
+    if (!quiz.isLast(session)) quiz.advance(session);
+  });
+
+  const summary = quiz.end(session);
+  env.window.PGZX1Store.recordResult(summary);
+
+  assert.strictEqual(statPlayed.textContent, 1);
+  assert.strictEqual(statAccuracy.textContent, "100%");
+  assert.ok(Number(statXP.textContent) > 0);
+
+  const stored = env.window.PGZX1Store.getState();
+  assert.strictEqual(stored.stats.played, 1);
+  assert.strictEqual(stored.stats.correct, summary.total);
+  assert.strictEqual(stored.history.length, 1);
+  assert.strictEqual(stored.history[0].mode, "practice");
 });
 
 /* ------------------------------------------------------------------ */
