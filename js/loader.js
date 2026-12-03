@@ -6,9 +6,12 @@
 "use strict";
 
 (() => {
-  const MIN_DISPLAY_MS = 1500;
+  const MIN_DISPLAY_MS = 10000;
   const MAX_WAIT_FOR_LOAD_MS = 5000;
+  const APP_SCRIPT_FAILSAFE_MS = 10000;
   const HIDE_DELAY_MS = 350;
+  const RESOURCE_PROGRESS_CAP = 40;
+  const APP_PROGRESS_CAP = 95;
 
   const quotes = [
     "Every expert was once a beginner.",
@@ -24,10 +27,20 @@
 
   let started = false;
   let finished = false;
+  let failed = false;
+  let finalized = false;
+  let resourcesReady = false;
+  let completionScheduled = false;
   let quoteTimer = null;
   let hideTimer = null;
+  let failsafeTimer = null;
+  let progressFrame = null;
   let startTime = 0;
   let quoteIndex = 0;
+
+  const reducedMotion = Boolean(
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
 
   const get = (id) => document.getElementById(id);
 
@@ -68,18 +81,109 @@
     document.documentElement.classList.add("pgzx1-app-ready");
   }
 
-  function finish() {
-    if (finished) return;
-    finished = true;
+  function stopProgress() {
+    if (progressFrame !== null) {
+      window.cancelAnimationFrame(progressFrame);
+      progressFrame = null;
+    }
+  }
 
+  function finalize() {
+    if (finalized) return;
+    finalized = true;
+
+    stopProgress();
     window.clearInterval(quoteTimer);
-    window.clearTimeout(hideTimer);
     setProgress(100);
     setStatus("WELCOME TO PROUD GEON!");
 
+    hideTimer = window.setTimeout(hideLoader, HIDE_DELAY_MS);
+  }
+
+  function finalizeFailure(message) {
+    if (finalized) return;
+    finalized = true;
+
+    stopProgress();
+    window.clearInterval(quoteTimer);
+    setStatus(message);
+
+    // Never show 100% or a success message when initialization failed.
+    hideTimer = window.setTimeout(hideLoader, HIDE_DELAY_MS);
+  }
+
+  function scheduleAtMinimum(callback) {
     const elapsed = performance.now() - startTime;
     const remaining = Math.max(0, MIN_DISPLAY_MS - elapsed);
-    hideTimer = window.setTimeout(hideLoader, remaining + HIDE_DELAY_MS);
+    hideTimer = window.setTimeout(callback, remaining);
+  }
+
+  function scheduleCompletion() {
+    if (completionScheduled || !started || !finished) return;
+    completionScheduled = true;
+    scheduleAtMinimum(finalize);
+  }
+
+  function scheduleFailure(message) {
+    if (completionScheduled || !started) return;
+    completionScheduled = true;
+    scheduleAtMinimum(() => finalizeFailure(message));
+  }
+
+  function finish() {
+    if (finished || failed) return;
+    finished = true;
+    window.clearTimeout(failsafeTimer);
+
+    if (!started) return;
+
+    if (reducedMotion && !finalized) {
+      setProgress(APP_PROGRESS_CAP);
+    }
+
+    scheduleCompletion();
+  }
+
+  function handleFailure(message, error) {
+    if (finished || failed) return;
+    failed = true;
+    window.clearTimeout(failsafeTimer);
+
+    if (error) {
+      console.error(message, error);
+    } else {
+      console.error(message);
+    }
+
+    if (!started) return;
+    scheduleFailure("LOADING INCOMPLETE");
+  }
+
+  function startProgress() {
+    if (reducedMotion) return;
+
+    const tick = () => {
+      if (finalized) return;
+
+      const elapsed = performance.now() - startTime;
+      let target = (elapsed / MIN_DISPLAY_MS) * 100;
+
+      // Resource readiness and application readiness are separate gates.
+      // The bar never claims completion before both are verified.
+      if (!resourcesReady) {
+        target = Math.min(target, RESOURCE_PROGRESS_CAP);
+      }
+
+      if (!finished) {
+        target = Math.min(target, APP_PROGRESS_CAP);
+      }
+
+      // 100% is reserved for finalize(), after readiness is verified.
+      setProgress(Math.max(1, Math.min(99, target)));
+      progressFrame = window.requestAnimationFrame(tick);
+    };
+
+    progressFrame = window.requestAnimationFrame(tick);
   }
 
   function start() {
@@ -97,8 +201,9 @@
     setStatus("INITIALIZING GAME...");
     rotateQuotes();
 
-    // Wait for page resources, but never let a slow resource trap the user.
-    const resourcesReady = new Promise((resolve) => {
+    // Page resources are only one input. This fallback must never be
+    // treated as proof that the application initialized successfully.
+    const resourceWait = new Promise((resolve) => {
       if (document.readyState === "complete") {
         resolve();
       } else {
@@ -107,39 +212,62 @@
       window.setTimeout(resolve, MAX_WAIT_FOR_LOAD_MS);
     });
 
-    resourcesReady.then(() => {
-      if (finished) return;
-
-      const reducedMotion = window.matchMedia?.(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-
-      if (reducedMotion) {
-        finish();
-        return;
-      }
-
-      const animationStart = performance.now();
-      const duration = 1100;
-
-      function animate(now) {
-        if (finished) return;
-
-        const fraction = Math.min(1, (now - animationStart) / duration);
-        // Ease-out progression while still reaching every integer percentage.
-        const eased = 1 - Math.pow(1 - fraction, 2);
-        setProgress(1 + eased * 99);
-
-        if (fraction < 1) {
-          window.requestAnimationFrame(animate);
-        } else {
-          finish();
-        }
-      }
+    resourceWait.then(() => {
+      resourcesReady = true;
+      if (finalized) return;
 
       setStatus("PREPARING YOUR EXPERIENCE...");
-      window.requestAnimationFrame(animate);
+
+      if (reducedMotion) {
+        setProgress(
+          finished ? APP_PROGRESS_CAP : RESOURCE_PROGRESS_CAP
+        );
+      }
     });
+
+    // app.js sets window.PGZX1App.loaded when it executes. If it never
+    // executed, release the user instead of leaving the loader forever.
+    // Slow initialization from a loaded app is not cut off by a timer.
+    if (!finished && !failed && !window.PGZX1App?.loaded) {
+      failsafeTimer = window.setTimeout(() => {
+        handleFailure(
+          "Application script did not report its state. " +
+          "Releasing the loader without confirming initialization."
+        );
+      }, APP_SCRIPT_FAILSAFE_MS);
+    }
+
+    startProgress();
+
+    if (finished) {
+      scheduleCompletion();
+    } else if (failed) {
+      scheduleFailure("LOADING INCOMPLETE");
+    }
+  }
+
+  // Application readiness handshake. app.js dispatches these only after
+  // its required initialization tasks have completed successfully.
+  window.addEventListener("pgzx1:app-ready", finish);
+
+  window.addEventListener("pgzx1:app-error", (event) => {
+    handleFailure(
+      "Home screen initialization failed.",
+      event.detail?.error
+    );
+  });
+
+  // Recover state if the application finished before this script ran.
+  const appState = window.PGZX1App;
+
+  if (appState?.ready) {
+    finished = true;
+  } else if (appState?.error) {
+    failed = true;
+    console.error(
+      "Home screen initialization failed before the loader started.",
+      appState.error
+    );
   }
 
   // Public API retained for future game-data integration.

@@ -6,6 +6,15 @@
 
 "use strict";
 
+/* ---------- LOADER HANDSHAKE ---------- */
+
+// The loading controller uses this state to distinguish slow
+// initialization from an application script that never loaded.
+window.PGZX1App = window.PGZX1App || {};
+window.PGZX1App.loaded = true;
+window.PGZX1App.ready = false;
+window.PGZX1App.error = null;
+
 /* ---------- DOM HELPERS ---------- */
 
 const getElement = (id) => document.getElementById(id);
@@ -311,12 +320,29 @@ window.addEventListener("pgzx1:update-stats", event => {
 /* ---------- INITIALIZATION ---------- */
 
 function initializeHomeScreen() {
-  initializeTheme();
-  updatePlayerStatistics();
+  try {
+    initializeTheme();
+    updatePlayerStatistics();
 
-  console.log(
-    "ProudGeonZer0QuizX1 Home Screen Initialized."
-  );
+    window.PGZX1App.ready = true;
+
+    console.log(
+      "ProudGeonZer0QuizX1 Home Screen Initialized."
+    );
+
+    window.dispatchEvent(new CustomEvent("pgzx1:app-ready"));
+  } catch (error) {
+    window.PGZX1App.error = error;
+
+    console.error(
+      "ProudGeonZer0QuizX1 Home Screen Initialization Failed.",
+      error
+    );
+
+    window.dispatchEvent(new CustomEvent("pgzx1:app-error", {
+      detail: { error }
+    }));
+  }
 }
 
 document.addEventListener(
