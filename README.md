@@ -8,6 +8,9 @@ Open `index.html` in a modern browser, or serve this folder with a local/static 
 - `css/style.css` — responsive layout, themes, and animation styles
 - `js/app.js` — home screen, modal, theme, navigation, and statistics logic
 - `js/loader.js` — isolated loading controller with a 10-second minimum display
+- `js/core/store.js` — centralized player state, persistence, migration, and safe reset
+- `tests/loader.test.cjs` — dependency-free regression suite
+- `.github/workflows/test.yml` — CI running syntax checks and the suite
 
 ## Loader contract
 - The loader stays visible for at least 10 seconds from its actual start time while the application initializes normally in the background.
@@ -32,3 +35,13 @@ node tests/loader.test.cjs
 ```
 
 It uses a deterministic fake clock and mocked DOM to verify loader timing, readiness gating, duplicate-completion protection, reduced motion, themes, statistics, and quiz integration events. A real-browser/device test is still required for visual and end-to-end verification.
+
+## Data store
+`window.PGZX1Store` is the single writer for persisted player state (key `pgzx1_player_v1`, schema v1).
+
+API: `getState`, `getStats`, `setTheme`, `updateSettings`, `updateProfile`, `recordResult`, `recordAchievements`, `recordCollection`, `resetProgress`, `exportState`, `subscribe`, `isMemoryOnly`.
+
+- Stats are **derived** from recorded results, never stored twice.
+- Achievement and collection writes are idempotent.
+- A legacy `pgzx1_home_theme` key is migrated automatically.
+- If `localStorage` is unavailable or full, the store continues in memory and reports `isMemoryOnly()`.

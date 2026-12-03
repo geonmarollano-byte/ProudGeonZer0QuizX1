@@ -94,7 +94,7 @@
       <!-- HERO SECTION -->
       <section class="hero">
         <div class="hero-content">
-          <span class="eyebrow">WELCOME BACK, PLAYER!</span>
+          <span class="eyebrow" id="heroGreeting">WELCOME BACK, PLAYER!</span>
           <h1>Ready to <span>Play?</span></h1>
           <p>Challenge your knowledge. Discover your potential.</p>
 
@@ -232,22 +232,22 @@
 
     <!-- BOTTOM NAVIGATION -->
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button class="nav-item active" onclick="navigateTo('home')">
+      <button class="nav-item active" data-nav="home" onclick="navigateTo('home')">
         <span>⌂</span>
         <small>Home</small>
       </button>
 
-      <button class="nav-item" onclick="navigateTo('modes')">
+      <button class="nav-item" data-nav="modes" onclick="navigateTo('modes')">
         <span>▤</span>
         <small>Modes</small>
       </button>
 
-      <button class="nav-item" onclick="navigateTo('awards')">
+      <button class="nav-item" data-nav="awards" onclick="navigateTo('awards')">
         <span>♜</span>
         <small>Awards</small>
       </button>
 
-      <button class="nav-item" onclick="navigateTo('profile')">
+      <button class="nav-item" data-nav="profile" onclick="navigateTo('profile')">
         <span>♙</span>
         <small>Profile</small>
       </button>
@@ -267,6 +267,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="js/core/store.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/loader.js" defer></script>
 </body>

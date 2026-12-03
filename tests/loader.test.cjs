@@ -15,6 +15,10 @@ const APP_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/app.js"),
   "utf8"
 );
+const STORE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/core/store.js"),
+  "utf8"
+);
 const HTML_SOURCE = fs.readFileSync(
   path.join(PROJECT_ROOT, "index.html"),
   "utf8"
@@ -127,6 +131,20 @@ function createElement(id) {
       },
       contains(name) {
         return element.classes.has(name);
+      },
+      toggle(name, force) {
+        if (force === undefined) {
+          if (element.classes.has(name)) {
+            element.classes.delete(name);
+          } else {
+            element.classes.add(name);
+          }
+        } else if (force) {
+          element.classes.add(name);
+        } else {
+          element.classes.delete(name);
+        }
+        return element.classes.has(name);
       }
     },
     setAttribute(name, value) {
@@ -141,6 +159,13 @@ function createElement(id) {
       element.removed = true;
       element.removeCount++;
     },
+    focus() {
+      element.focused = true;
+    },
+    querySelector() {
+      return null;
+    },
+    addEventListener() {},
     showModal() {
       element.open = true;
     },
@@ -157,7 +182,9 @@ function createEnvironment(options = {}) {
     readyState = "interactive",
     reducedMotion = false,
     appState,
-    throwOnMetaQuery = false
+    throwOnMetaQuery = false,
+    storageSeed = null,
+    failStorage = false
   } = options;
 
   const clock = createClock();
@@ -174,7 +201,9 @@ function createEnvironment(options = {}) {
     "modalContent",
     "statPlayed",
     "statXP",
-    "statAccuracy"
+    "statAccuracy",
+    "heroGreeting",
+    "modal-close"
   ];
 
   ids.forEach((id) => elements.set(id, createElement(id)));
@@ -200,11 +229,15 @@ function createEnvironment(options = {}) {
     readyState,
     documentElement,
     getElementById: (id) => elements.get(id) || null,
+    activeElement: null,
     querySelector: (selector) => {
       if (throwOnMetaQuery && selector === 'meta[name="theme-color"]') {
         throw new Error("Simulated DOM failure");
       }
-      return selector === 'meta[name="theme-color"]' ? meta : null;
+      if (selector === 'meta[name="theme-color"]') return meta;
+      const byClass = selector.match(/^\.([\w-]+)$/);
+      if (byClass) return elements.get(byClass[1]) || null;
+      return null;
     },
     querySelectorAll: () => [],
     addEventListener: (type, fn) =>
@@ -213,10 +246,16 @@ function createEnvironment(options = {}) {
     dispatchEvent: (event) => dispatch(documentListeners, event)
   };
 
-  const storage = new Map();
+  const storage = new Map(
+    storageSeed ? Object.entries(storageSeed) : []
+  );
+
   const localStorage = {
     getItem: (key) => (storage.has(key) ? storage.get(key) : null),
-    setItem: (key, value) => storage.set(key, String(value)),
+    setItem: (key, value) => {
+      if (failStorage) throw new Error("QuotaExceededError");
+      storage.set(key, String(value));
+    },
     removeItem: (key) => storage.delete(key)
   };
 
@@ -279,6 +318,7 @@ function createEnvironment(options = {}) {
     documentElement,
     meta,
     localStorage,
+    storage,
     console: consoleMock,
     CustomEvent
   };
@@ -312,7 +352,12 @@ function loadLoader(env) {
   vm.runInContext(LOADER_CODE, env.window);
 }
 
+function loadStore(env) {
+  vm.runInContext(STORE_CODE, env.window);
+}
+
 function loadApp(env) {
+  loadStore(env);
   vm.runInContext(APP_CODE, env.window);
 }
 
@@ -636,7 +681,10 @@ test("theme switching still works", () => {
   env.window.setTheme("light");
   assert.strictEqual(env.documentElement.dataset.theme, "light");
   assert.strictEqual(env.meta.attrs.content, "#f2f5fc");
-  assert.strictEqual(env.localStorage.getItem("pgzx1_home_theme"), "light");
+  assert.strictEqual(
+    env.window.PGZX1Store.getState().settings.theme,
+    "light"
+  );
 
   env.window.setTheme("original");
   assert.strictEqual(env.documentElement.dataset.theme, "original");
@@ -852,6 +900,201 @@ test("reduced motion rules cover the loader root itself", () => {
   assert.ok(
     /\.pg-loader\s*,/.test(block),
     "reduced-motion block should include the loader root"
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2a: store and bug-fix regressions                             */
+/* ------------------------------------------------------------------ */
+
+test("no toast is shown when restoring a saved theme on load", () => {
+  const env = createEnvironment({
+    readyState: "loading",
+    storageSeed: { pgzx1_home_theme: "light" }
+  });
+  loadApp(env);
+
+  const toast = env.elements.get("toast");
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  assert.strictEqual(toast.textContent, "");
+  assert.strictEqual(toast.classAddCount["show"], undefined);
+  assert.strictEqual(env.documentElement.dataset.theme, "light");
+});
+
+test("choosing a theme still gives feedback", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadApp(env);
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  const toast = env.elements.get("toast");
+  env.window.setTheme("light");
+
+  assert.strictEqual(toast.textContent, "LIGHT theme activated.");
+  assert.strictEqual(toast.classAddCount["show"], 1);
+});
+
+test("legacy theme key migrates into the versioned store", () => {
+  const env = createEnvironment({
+    readyState: "loading",
+    storageSeed: { pgzx1_home_theme: "original" }
+  });
+  loadStore(env);
+
+  const state = env.window.PGZX1Store.getState();
+
+  assert.strictEqual(state.settings.theme, "original");
+  assert.strictEqual(state.version, 1);
+  assert.strictEqual(state.stats.played, 0);
+  assert.ok(state.profile.createdAt);
+});
+
+test("stats render from the store on load", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      stats: { played: 12, correct: 90, total: 100, bestScore: 800, xp: 1234 }
+    })
+  };
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadApp(env);
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  assert.strictEqual(env.elements.get("statPlayed").textContent, 12);
+  assert.strictEqual(env.elements.get("statXP").textContent, "1,234");
+  assert.strictEqual(env.elements.get("statAccuracy").textContent, "90%");
+});
+
+test("xp formatting is locale-independent", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      stats: { played: 1, correct: 1, total: 1, bestScore: 1, xp: 500 }
+    })
+  };
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadApp(env);
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  assert.strictEqual(env.elements.get("statXP").textContent, "500");
+});
+
+test("recordResult updates stats once and never double counts", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", correct: 8, total: 10, score: 800, xp: 80
+  });
+
+  let stats = env.window.PGZX1Store.getStats();
+  assert.strictEqual(stats.played, 1);
+  assert.strictEqual(stats.correct, 8);
+  assert.strictEqual(stats.total, 10);
+  assert.strictEqual(stats.accuracy, 80);
+  assert.strictEqual(stats.xp, 80);
+  assert.strictEqual(stats.bestScore, 800);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", correct: 5, total: 10, score: 400, xp: 50
+  });
+
+  stats = env.window.PGZX1Store.getStats();
+  assert.strictEqual(stats.played, 2);
+  assert.strictEqual(stats.correct, 13);
+  assert.strictEqual(stats.total, 20);
+  assert.strictEqual(stats.accuracy, 65);
+  assert.strictEqual(stats.bestScore, 800);
+});
+
+test("recordResult ignores empty or invalid results", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+
+  const store = env.window.PGZX1Store;
+
+  assert.strictEqual(store.recordResult(null), false);
+  assert.strictEqual(store.recordResult({ correct: 3, total: 0 }), false);
+
+  store.recordResult({ correct: 99, total: 10, score: 10, xp: 1 });
+
+  const stats = store.getStats();
+  assert.strictEqual(stats.correct, 10);
+  assert.strictEqual(stats.accuracy, 100);
+});
+
+test("store falls back to memory when localStorage throws", () => {
+  const env = createEnvironment({
+    readyState: "loading",
+    failStorage: true
+  });
+  loadStore(env);
+
+  const store = env.window.PGZX1Store;
+
+  assert.strictEqual(store.isMemoryOnly(), false);
+  store.recordResult({ correct: 4, total: 5, score: 40, xp: 40 });
+
+  assert.strictEqual(store.isMemoryOnly(), true);
+  assert.strictEqual(store.getStats().played, 1);
+});
+
+test("resetProgress clears progress but keeps profile and settings", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+
+  const store = env.window.PGZX1Store;
+
+  store.updateProfile({ name: "GEON" });
+  store.updateSettings({ theme: "light", sound: false });
+  store.recordResult({ correct: 9, total: 10, score: 900, xp: 90 });
+
+  store.resetProgress();
+
+  const state = store.getState();
+  assert.strictEqual(state.profile.name, "GEON");
+  assert.strictEqual(state.settings.theme, "light");
+  assert.strictEqual(state.settings.sound, false);
+  assert.strictEqual(state.stats.played, 0);
+  assert.strictEqual(state.stats.xp, 0);
+  assert.strictEqual(state.history.length, 0);
+});
+
+test("navigation marks the active tab by data attribute", () => {
+  const env = createEnvironment({ readyState: "loading" });
+
+  const nav = ["home", "modes", "awards", "profile"].map((id) => {
+    const el = env.elements.get(`nav-${id}`) || createElement(`nav-${id}`);
+    el.dataset = { nav: id };
+    return el;
+  });
+
+  env.document.querySelectorAll = (selector) =>
+    selector === ".nav-item[data-nav]" ? nav : [];
+
+  loadApp(env);
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  env.window.navigateTo("awards");
+
+  assert.strictEqual(nav[2].classes.has("active"), true);
+  assert.strictEqual(nav[0].classes.has("active"), false);
+});
+
+test("hero greeting reflects the saved player name", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      profile: { name: "GEON", avatar: "PG" }
+    })
+  };
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadApp(env);
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  assert.strictEqual(
+    env.elements.get("heroGreeting").textContent,
+    "WELCOME BACK, GEON!"
   );
 });
 
