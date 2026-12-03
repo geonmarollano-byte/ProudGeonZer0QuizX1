@@ -15,6 +15,10 @@ const APP_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/app.js"),
   "utf8"
 );
+const FULLSCREEN_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/core/fullscreen.js"),
+  "utf8"
+);
 const QUESTIONS_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/data/questions.js"),
   "utf8"
@@ -201,7 +205,9 @@ function createEnvironment(options = {}) {
     appState,
     throwOnMetaQuery = false,
     storageSeed = null,
-    failStorage = false
+    failStorage = false,
+    fullscreenApi = false,
+    rejectFullscreen = false
   } = options;
 
   const clock = createClock();
@@ -220,13 +226,33 @@ function createEnvironment(options = {}) {
     "statXP",
     "statAccuracy",
     "heroGreeting",
-    "modal-close"
+    "modal-close",
+    "loaderFullscreen",
+    "quizFullscreenToggle",
+    "quizSeconds",
+    "quizFeedback",
+    "quizOptions",
+    "quizQuit",
+    "quizAgain",
+    "quizDone"
   ];
 
   ids.forEach((id) => elements.set(id, createElement(id)));
 
   const documentElement = createElement("html");
   documentElement.dataset = {};
+
+  let nativeFullscreenElement = null;
+
+  if (fullscreenApi) {
+    documentElement.requestFullscreen = function () {
+      if (rejectFullscreen) {
+        return Promise.reject(new Error("blocked by iframe policy"));
+      }
+      nativeFullscreenElement = documentElement;
+      return Promise.resolve();
+    };
+  }
 
   const meta = createElement("meta");
   const documentListeners = new Map();
@@ -244,6 +270,14 @@ function createEnvironment(options = {}) {
 
   const document = {
     readyState,
+    hidden: false,
+    get fullscreenElement() {
+      return nativeFullscreenElement;
+    },
+    exitFullscreen() {
+      nativeFullscreenElement = null;
+      return Promise.resolve();
+    },
     documentElement,
     getElementById: (id) => elements.get(id) || null,
     activeElement: null,
@@ -371,6 +405,10 @@ function loadLoader(env) {
 
 function loadStore(env) {
   vm.runInContext(STORE_CODE, env.window);
+}
+
+function loadFullscreen(env) {
+  vm.runInContext(FULLSCREEN_CODE, env.window);
 }
 
 function loadQuiz(env) {
@@ -1372,7 +1410,7 @@ test("play system exposes its public API", () => {
   assert.strictEqual(Object.isFrozen(play), true);
   assert.deepStrictEqual(
     Object.keys(play).sort(),
-    ["isActive", "openModes", "quit", "start", "startForCategory"]
+    ["isActive", "openModes", "quit", "start", "startForCategory", "syncFullscreenButton"]
   );
 });
 
@@ -1421,6 +1459,242 @@ test("quiz results flow into the store and home screen", () => {
   assert.strictEqual(stored.stats.correct, summary.total);
   assert.strictEqual(stored.history.length, 1);
   assert.strictEqual(stored.history[0].mode, "practice");
+});
+
+/* ------------------------------------------------------------------ */
+/* Fullscreen manager                                                  */
+/* ------------------------------------------------------------------ */
+
+test("immersive mode applies even when the API is unavailable", () => {
+  const env = createEnvironment();
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+
+  assert.strictEqual(fs.getState().active, false);
+
+  const state = fs.enter();
+
+  // No Fullscreen API in this environment (iframe / iOS): the CSS layer
+  // must still give the player a fullscreen experience.
+  assert.strictEqual(state.immersive, true);
+  assert.strictEqual(state.native, false);
+  assert.strictEqual(state.active, true);
+  assert.strictEqual(
+    env.documentElement.classes.has("pgzx1-immersive"),
+    true
+  );
+});
+
+test("native fullscreen is used when available", () => {
+  const env = createEnvironment({ fullscreenApi: true });
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+  const state = fs.enter();
+
+  assert.strictEqual(state.native, true);
+  assert.strictEqual(state.active, true);
+  assert.strictEqual(fs.getState().apiSupported, true);
+});
+
+test("a rejected fullscreen request still leaves immersive mode on", async () => {
+  const env = createEnvironment({
+    fullscreenApi: true,
+    rejectFullscreen: true
+  });
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+  const state = fs.enter();
+
+  // The promise rejection is swallowed; the player is not left with a
+  // dead button and a normal page.
+  await flush();
+
+  assert.strictEqual(state.immersive, true);
+  assert.strictEqual(state.native, false);
+  assert.strictEqual(fs.getState().active, true);
+});
+
+test("exit clears both native and immersive state", () => {
+  const env = createEnvironment({ fullscreenApi: true });
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+  fs.enter();
+  assert.strictEqual(fs.getState().active, true);
+
+  const state = fs.exit();
+
+  assert.strictEqual(state.active, false);
+  assert.strictEqual(state.native, false);
+  assert.strictEqual(state.immersive, false);
+  assert.strictEqual(
+    env.documentElement.classes.has("pgzx1-immersive"),
+    false
+  );
+});
+
+test("toggle flips between entered and exited", () => {
+  const env = createEnvironment();
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+
+  assert.strictEqual(fs.toggle().active, true);
+  assert.strictEqual(fs.toggle().active, false);
+});
+
+test("fullscreen state is broadcast so both buttons stay in sync", () => {
+  const env = createEnvironment();
+  loadFullscreen(env);
+
+  const seen = [];
+  const events = [];
+
+  env.window.PGZX1Fullscreen.subscribe((state) => seen.push(state.active));
+  env.window.addEventListener("pgzx1:fullscreen-change", (event) => {
+    events.push(event.detail.active);
+  });
+
+  env.window.PGZX1Fullscreen.enter();
+  env.window.PGZX1Fullscreen.exit();
+
+  assert.deepStrictEqual(seen, [true, false]);
+  assert.deepStrictEqual(events, [true, false]);
+});
+
+test("exiting native fullscreen clears immersive mode too", () => {
+  const env = createEnvironment({ fullscreenApi: true });
+  loadFullscreen(env);
+
+  const fs = env.window.PGZX1Fullscreen;
+  fs.enter();
+  assert.strictEqual(fs.getState().active, true);
+
+  // Simulate Esc / Android back: the browser drops fullscreenElement
+  // and fires fullscreenchange. Immersive must not be left stranded.
+  env.document.exitFullscreen();
+  env.document.dispatchEvent(new env.CustomEvent("fullscreenchange"));
+
+  assert.strictEqual(
+    env.documentElement.classes.has("pgzx1-immersive"),
+    false
+  );
+  assert.strictEqual(fs.getState().active, false);
+});
+
+test("fullscreen preference is remembered across reloads", () => {
+  const env = createEnvironment();
+  loadFullscreen(env);
+  env.window.PGZX1Fullscreen.enter();
+
+  assert.strictEqual(env.storage.get("pgzx1_prefer_fullscreen"), "1");
+
+  // Reload: a fresh environment sharing the same storage.
+  const reloaded = createEnvironment({
+    storageSeed: { pgzx1_prefer_fullscreen: "1" }
+  });
+  loadFullscreen(reloaded);
+
+  assert.strictEqual(reloaded.window.PGZX1Fullscreen.isImmersive(), true);
+  assert.strictEqual(
+    reloaded.documentElement.classes.has("pgzx1-immersive"),
+    true
+  );
+});
+
+test("loader fullscreen button reflects and drives state", () => {
+  const env = createEnvironment();
+  loadStore(env);
+  loadFullscreen(env);
+  loadLoader(env);
+
+  const button = env.elements.get("loaderFullscreen");
+  assert.ok(button, "loader must expose a fullscreen control");
+  assert.strictEqual(button.attrs["aria-pressed"], "false");
+  assert.strictEqual(button.attrs["aria-label"], "Enter fullscreen");
+
+  env.window.PGZX1Fullscreen.enter();
+
+  assert.strictEqual(button.attrs["aria-pressed"], "true");
+  assert.strictEqual(button.attrs["aria-label"], "Exit fullscreen");
+  assert.strictEqual(button.classes.has("is-active"), true);
+
+  env.window.PGZX1Fullscreen.exit();
+
+  assert.strictEqual(button.attrs["aria-pressed"], "false");
+  assert.strictEqual(button.classes.has("is-active"), false);
+});
+
+test("quiz fullscreen toggle reflects and drives state", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+  loadPlay(env);
+
+  const button = env.elements.get("quizFullscreenToggle");
+  assert.ok(button, "quiz header needs a fullscreen toggle");
+
+  env.window.PGZX1Play.syncFullscreenButton(
+    env.window.PGZX1Fullscreen.enter()
+  );
+
+  assert.strictEqual(button.attrs["aria-pressed"], "true");
+  assert.strictEqual(button.attrs["aria-label"], "Exit fullscreen");
+});
+
+test("fullscreen control sits outside the loader live region", () => {
+  const match = HTML_SOURCE.match(
+    /<div id="pgzx1-loader"([^>]*)>([\s\S]*?)<div class="loader-content">/
+  );
+
+  assert.ok(match, "expected loader markup before .loader-content");
+
+  const beforeContent = match[2];
+
+  assert.ok(
+    /id="loaderFullscreen"/.test(beforeContent),
+    "fullscreen button should be at the top of the loader"
+  );
+  assert.ok(
+    !/role="status"/.test(beforeContent),
+    "button must not sit inside a status live region"
+  );
+  assert.ok(
+    !/aria-live=/.test(beforeContent),
+    "button must not sit inside a live region"
+  );
+  assert.ok(
+    !/<div class="loader-status"/.test(beforeContent),
+    "button must be outside the status element"
+  );
+});
+
+test("timed mode does not drain while the tab is in the background", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadPlay(env);
+
+  env.window.PGZX1Play.start("timed");
+
+  const display = env.elements.get("quizSeconds");
+  assert.strictEqual(display.textContent, "15");
+
+  // Simulate the browser throttling timers: no ticks reach the page.
+  env.document.hidden = true;
+  env.document.dispatchEvent(new env.CustomEvent("visibilitychange"));
+
+  env.clock.tick(60000);
+
+  env.document.hidden = false;
+  env.document.dispatchEvent(new env.CustomEvent("visibilitychange"));
+
+  // The player was not looking; their clock must not have drained.
+  assert.strictEqual(
+    display.textContent,
+    "15",
+    "background time must not consume the player's timer"
+  );
 });
 
 /* ------------------------------------------------------------------ */

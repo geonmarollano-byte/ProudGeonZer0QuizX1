@@ -9,6 +9,7 @@ Open `index.html` in a modern browser, or serve this folder with a local/static 
 - `js/app.js` — home screen, modal, theme, navigation, and statistics logic
 - `js/loader.js` — isolated loading controller with a 10-second minimum display
 - `js/core/store.js` — centralized player state, persistence, migration, and safe reset
+- `js/core/fullscreen.js` — hybrid fullscreen: native API with CSS immersive fallback
 - `js/data/questions.js` — static question bank (25 questions, 5 categories)
 - `js/game/quiz-engine.js` — pure quiz/scoring logic, no DOM
 - `js/systems/play.js` — quiz UI, timer, and result recording
@@ -58,3 +59,15 @@ Five modes share one engine: Classic (10 Q), Timed (10 Q / 15s), Practice (5 Q),
 Scoring: 100 points and 10 XP per correct answer, +5 per best streak. Running out of time counts as a wrong answer. A question can only be answered once, and a session cannot be scored twice.
 
 Finished runs are written through `PGZX1Store.recordResult()`, which updates stats, best score, and history in one place. Abandoned runs with no answers are never recorded.
+
+## Fullscreen
+`window.PGZX1Fullscreen` gives one control two layers:
+
+1. **Native fullscreen** via `requestFullscreen()` when the browser allows it.
+2. **Immersive CSS mode** (`html.pgzx1-immersive`) applied first and unconditionally.
+
+Immersive mode is what makes fullscreen work everywhere — inside a cross-origin iframe without `allow="fullscreen"`, and on iOS Safari, where the Fullscreen API is unavailable. When native fullscreen is blocked, the player still gets a fullscreen screen rather than a dead button.
+
+Controls: a button at the top of the loading screen, and a toggle in the quiz header. Both stay in sync through `pgzx1:fullscreen-change`. Leaving native fullscreen with Esc or the Android back gesture clears immersive mode too.
+
+The timed-mode clock pauses while the tab is hidden, so backgrounding the app cannot drain a player's remaining time.
