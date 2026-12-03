@@ -37,6 +37,7 @@
   let progressFrame = null;
   let startTime = 0;
   let quoteIndex = 0;
+  let lastAnnouncedStep = -1;
 
   const reducedMotion = Boolean(
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -52,7 +53,17 @@
     if (percent) percent.textContent = `${progress}%`;
     if (fill) {
       fill.style.width = `${progress}%`;
-      fill.setAttribute("aria-valuenow", String(progress));
+
+      // Assistive technology needs coarse progress, not per-frame updates.
+      // Report in 10-point steps so a screen reader gets 11 changes instead
+      // of roughly 600, while the visible bar keeps animating smoothly.
+      const step = Math.floor(progress / 10) * 10;
+
+      if (step !== lastAnnouncedStep) {
+        lastAnnouncedStep = step;
+        fill.setAttribute("aria-valuenow", String(step));
+        fill.setAttribute("aria-valuetext", `${step}%`);
+      }
     }
   }
 
@@ -97,7 +108,12 @@
     setProgress(100);
     setStatus("WELCOME TO PROUD GEON!");
 
-    hideTimer = window.setTimeout(hideLoader, HIDE_DELAY_MS);
+    // hideLoader() owns the pgzx1-app-ready class; announce completion
+    // afterwards so the game shell can switch into play exactly once.
+    hideTimer = window.setTimeout(() => {
+      hideLoader();
+      window.dispatchEvent(new CustomEvent("pgzx1:loader-complete"));
+    }, HIDE_DELAY_MS);
   }
 
   function finalizeFailure(message) {
@@ -109,7 +125,12 @@
     setStatus(message);
 
     // Never show 100% or a success message when initialization failed.
-    hideTimer = window.setTimeout(hideLoader, HIDE_DELAY_MS);
+    hideTimer = window.setTimeout(() => {
+      hideLoader();
+      window.dispatchEvent(new CustomEvent("pgzx1:loader-error", {
+        detail: { message }
+      }));
+    }, HIDE_DELAY_MS);
   }
 
   function scheduleAtMinimum(callback) {
@@ -248,7 +269,15 @@
 
   // Application readiness handshake. app.js dispatches these only after
   // its required initialization tasks have completed successfully.
-  window.addEventListener("pgzx1:app-ready", finish);
+  window.addEventListener("pgzx1:app-ready", (event) => {
+    const steps = event.detail?.steps;
+
+    if (Array.isArray(steps) && steps.length) {
+      setStatus(`PREPARED: ${steps.length} MODULES READY`);
+    }
+
+    finish();
+  });
 
   window.addEventListener("pgzx1:app-error", (event) => {
     handleFailure(

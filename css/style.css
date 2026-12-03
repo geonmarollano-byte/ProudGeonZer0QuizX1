@@ -1266,6 +1266,7 @@ button:active {
 /* ACCESSIBILITY */
 
 @media (prefers-reduced-motion: reduce) {
+  .pg-loader,
   .pg-loader *,
   .pg-loader *::before,
   .pg-loader *::after {

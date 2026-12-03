@@ -15,6 +15,14 @@ const APP_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/app.js"),
   "utf8"
 );
+const HTML_SOURCE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "index.html"),
+  "utf8"
+);
+const CSS_SOURCE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "css/style.css"),
+  "utf8"
+);
 
 function createClock() {
   let now = 0;
@@ -100,6 +108,7 @@ function createElement(id) {
     textContent: "",
     style: {},
     attrs: {},
+    attrSetCount: {},
     classes: new Set(),
     classAddCount: {},
     removed: false,
@@ -122,6 +131,8 @@ function createElement(id) {
     },
     setAttribute(name, value) {
       element.attrs[name] = String(value);
+      element.attrSetCount[name] =
+        (element.attrSetCount[name] || 0) + 1;
     },
     getAttribute(name) {
       return element.attrs[name];
@@ -663,6 +674,185 @@ test("quiz launch integration event still works", () => {
 
   env.window.launchGameMode("classic");
   assert.strictEqual(launchedMode, "classic");
+});
+
+/* ------------------------------------------------------------------ */
+/* Upgrade 1.0 regression tests                                        */
+/* ------------------------------------------------------------------ */
+
+test("noscript suppresses the loader when JavaScript is disabled", () => {
+  const match = HTML_SOURCE.match(/<noscript>([\s\S]*?)<\/noscript>/i);
+
+  assert.ok(match, "expected a <noscript> block in index.html");
+  assert.ok(
+    /#pgzx1-loader\s*\{[^}]*display\s*:\s*none/i.test(match[1]),
+    "expected <noscript> CSS to hide #pgzx1-loader"
+  );
+});
+
+test("loader live region is scoped to the status line only", () => {
+  const rootMatch = HTML_SOURCE.match(/<div id="pgzx1-loader"[^>]*>/);
+  assert.ok(rootMatch, "expected the loader root element");
+
+  const root = rootMatch[0];
+
+  assert.ok(
+    !/aria-live/.test(root),
+    "loader root must not be a live region"
+  );
+  assert.ok(
+    !/role="status"/.test(root),
+    "loader root must not use role=status"
+  );
+  assert.ok(
+    /role="region"/.test(root),
+    "loader root should expose a named region"
+  );
+
+  const statusMatch = HTML_SOURCE.match(
+    /<div class="loader-status"[^>]*>/
+  );
+  assert.ok(statusMatch, "expected the loader status container");
+  assert.ok(
+    /role="status"/.test(statusMatch[0]),
+    "status container should be the live region"
+  );
+  assert.ok(
+    /aria-live="polite"/.test(statusMatch[0]),
+    "status container should use aria-live=polite"
+  );
+
+  assert.ok(
+    /id="loader-percent"[^>]*aria-hidden="true"/.test(HTML_SOURCE),
+    "decorative percent readout should be aria-hidden"
+  );
+});
+
+test("aria-valuenow is announced in coarse steps, not every frame", async () => {
+  const env = createEnvironment({
+    appState: { loaded: true, ready: false, error: null }
+  });
+  loadLoader(env);
+
+  env.window.dispatchEvent(new env.CustomEvent("pgzx1:app-ready"));
+
+  await tick(env, 10500);
+
+  const fill = env.elements.get("loader-progress-fill");
+  const writes = fill.attrSetCount["aria-valuenow"] || 0;
+
+  assert.ok(writes >= 1, `expected at least one aria write, got ${writes}`);
+  assert.ok(
+    writes <= 11,
+    `expected at most 11 aria writes, got ${writes}`
+  );
+  assert.strictEqual(fill.attrs["aria-valuenow"], "100");
+  assert.strictEqual(fill.attrs["aria-valuetext"], "100%");
+});
+
+test("loader-complete fires once for the game shell", async () => {
+  const env = createEnvironment({
+    appState: { loaded: true, ready: false, error: null }
+  });
+  loadLoader(env);
+
+  let completions = 0;
+  env.window.addEventListener("pgzx1:loader-complete", () => {
+    completions++;
+  });
+
+  env.window.dispatchEvent(new env.CustomEvent("pgzx1:app-ready", {
+    detail: { theme: "dark", steps: ["theme", "statistics"] }
+  }));
+  env.window.PGZX1Loader.finish();
+
+  await tick(env, 20000);
+
+  assert.strictEqual(completions, 1);
+  assert.strictEqual(
+    env.documentElement.classAddCount["pgzx1-app-ready"],
+    1
+  );
+});
+
+test("app-ready module count is shown while waiting out the minimum", async () => {
+  const env = createEnvironment({
+    appState: { loaded: true, ready: false, error: null }
+  });
+  loadLoader(env);
+
+  env.window.dispatchEvent(new env.CustomEvent("pgzx1:app-ready", {
+    detail: { theme: "dark", steps: ["theme", "statistics"] }
+  }));
+
+  await tick(env, 500);
+
+  assert.strictEqual(status(env), "PREPARED: 2 MODULES READY");
+  assert.notStrictEqual(percent(env), "100%");
+
+  await tick(env, 10000);
+
+  assert.strictEqual(status(env), "WELCOME TO PROUD GEON!");
+  assert.strictEqual(percent(env), "100%");
+});
+
+test("loader-error fires with a message on failure", async () => {
+  const env = createEnvironment({
+    appState: { loaded: true, ready: false, error: null }
+  });
+  loadLoader(env);
+
+  let detail = null;
+  env.window.addEventListener("pgzx1:loader-error", (event) => {
+    detail = event.detail;
+  });
+
+  env.window.dispatchEvent(new env.CustomEvent("pgzx1:app-error", {
+    detail: { error: new Error("boom") }
+  }));
+
+  await tick(env, 10500);
+
+  assert.ok(detail, "expected pgzx1:loader-error to fire");
+  assert.strictEqual(detail.message, "LOADING INCOMPLETE");
+  assert.notStrictEqual(percent(env), "100%");
+});
+
+test("app-ready reports which modules actually initialized", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadApp(env);
+
+  let detail = null;
+  env.window.addEventListener("pgzx1:app-ready", (event) => {
+    detail = event.detail;
+  });
+
+  env.document.dispatchEvent(new env.CustomEvent("DOMContentLoaded"));
+
+  assert.ok(detail, "expected app-ready to carry detail");
+  assert.strictEqual(detail.theme, "dark");
+
+  // Arrays created inside the VM context have a different realm's
+  // Array.prototype, so compare them structurally as host values.
+  assert.deepStrictEqual(
+    Array.from(detail.steps),
+    ["theme", "statistics"]
+  );
+});
+
+test("reduced motion rules cover the loader root itself", () => {
+  const index = CSS_SOURCE.lastIndexOf(
+    "@media (prefers-reduced-motion: reduce)"
+  );
+
+  assert.ok(index !== -1, "expected a reduced-motion media query");
+
+  const block = CSS_SOURCE.slice(index);
+
+  assert.ok(
+    /\.pg-loader\s*,/.test(block),
+    "reduced-motion block should include the loader root"
+  );
 });
 
 /* ------------------------------------------------------------------ */

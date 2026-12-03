@@ -14,6 +14,13 @@ Open `index.html` in a modern browser, or serve this folder with a local/static 
 - `js/app.js` publishes `window.PGZX1App` (`loaded`, `ready`, `error`) and dispatches `pgzx1:app-ready` only after theme and player-statistics initialization succeed. `pgzx1:app-error` reports a failed initialization.
 - On the normal path, the loader hides only after the minimum duration and a successful `pgzx1:app-ready` signal. Resource `load`/fallback events never count as application readiness, and progress never reaches 100% before that signal.
 - Keep `js/app.js` before `js/loader.js` (both `defer`) so the loader can distinguish a loaded application from a script that failed to load.
+- `pgzx1:app-ready` carries `detail: { theme, steps }` describing what actually initialized, so game modules can react to real state instead of guessing.
+- The loader emits `pgzx1:loader-complete` once the shell is ready to play, and `pgzx1:loader-error` with `detail: { message }` when initialization fails. Both fire after the hide begins.
+
+## Accessibility and no-JS behaviour
+- The live region is scoped to the status line only, so a screen reader announces roughly three state changes instead of every animation frame. The percent readout is decorative (`aria-hidden`).
+- `aria-valuenow` is reported in 10-point steps, giving assistive technology 11 updates instead of about 600.
+- With JavaScript disabled, a `<noscript>` rule hides the loader so the home screen is never blocked by a permanent overlay.
 
 No external libraries or package installation are required by the supplied V1 project.
 
