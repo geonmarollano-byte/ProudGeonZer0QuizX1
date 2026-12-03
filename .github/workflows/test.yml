@@ -19,6 +19,10 @@ jobs:
       - name: Syntax check
         run: |
           node --check js/core/store.js
+          node --check js/core/fullscreen.js
+          node --check js/data/questions.js
+          node --check js/game/quiz-engine.js
+          node --check js/systems/play.js
           node --check js/app.js
           node --check js/loader.js
           node --check tests/loader.test.cjs

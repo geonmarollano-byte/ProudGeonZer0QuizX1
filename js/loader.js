@@ -299,6 +299,38 @@
     );
   }
 
+  /* ---------- FULLSCREEN CONTROL ---------- */
+
+  // The button lives above the progress area and is its own control, so
+  // it is never announced as part of the loading status.
+  function syncFullscreenButton(state) {
+    const button = get("loaderFullscreen");
+    if (!button) return;
+
+    button.setAttribute("aria-pressed", state.active ? "true" : "false");
+    button.setAttribute(
+      "aria-label",
+      state.active ? "Exit fullscreen" : "Enter fullscreen"
+    );
+    button.classList.toggle("is-active", state.active);
+  }
+
+  function initializeFullscreenControl() {
+    const button = get("loaderFullscreen");
+    const manager = window.PGZX1Fullscreen;
+
+    if (!button || !manager) return;
+
+    button.addEventListener("click", () => {
+      manager.toggle();
+    });
+
+    manager.subscribe(syncFullscreenButton);
+    syncFullscreenButton(manager.getState());
+  }
+
+  initializeFullscreenControl();
+
   // Public API retained for future game-data integration.
   window.PGZX1Loader = Object.freeze({
     start,

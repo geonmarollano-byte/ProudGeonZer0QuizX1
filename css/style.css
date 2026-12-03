@@ -1558,3 +1558,234 @@ button:active {
   .summary-score strong { font-size: 32px; }
   .answer-btn { padding: 12px; }
 }
+
+/* ==========================================
+   FULLSCREEN / IMMERSIVE MODE
+   Reuses existing tokens.
+========================================== */
+
+/* --- Loading screen button (top of the overlay) --- */
+
+.loader-fullscreen-btn {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 3;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  min-height: 44px;
+  padding: 10px 16px;
+
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+
+  border: 1px solid rgba(0, 217, 255, .35);
+  border-radius: 999px;
+  background: rgba(0, 217, 255, .1);
+
+  backdrop-filter: blur(6px);
+
+  transition:
+    border-color .2s ease,
+    background .2s ease,
+    color .2s ease;
+}
+
+.loader-fullscreen-btn:hover,
+.loader-fullscreen-btn:focus-visible {
+  border-color: var(--cyan);
+  background: rgba(0, 217, 255, .2);
+}
+
+.loader-fullscreen-btn.is-active {
+  color: var(--green);
+  border-color: rgba(25, 210, 139, .45);
+  background: rgba(25, 210, 139, .14);
+}
+
+.fs-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* --- Modal header actions --- */
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-icon-btn {
+  display: grid;
+  place-items: center;
+
+  width: 36px;
+  height: 36px;
+
+  color: var(--muted);
+  font-size: 15px;
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+
+  transition: color .2s ease, border-color .2s ease;
+}
+
+.modal-icon-btn:hover,
+.modal-icon-btn:focus-visible {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.modal-icon-btn.is-active {
+  color: var(--green);
+  border-color: rgba(25, 210, 139, .45);
+}
+
+/* --- Immersive document mode ---
+   Applied whenever the player asks for fullscreen, whether or not the
+   browser granted the real Fullscreen API. This is what makes it work
+   inside iframes and on iOS. */
+
+html.pgzx1-immersive,
+html.pgzx1-immersive body {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.pgzx1-immersive .app-shell {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.pgzx1-immersive .topbar,
+html.pgzx1-immersive .bottom-nav {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+html.pgzx1-immersive .bottom-nav {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+/* The overlay loader already covers the viewport; just respect notches. */
+html.pgzx1-immersive .pg-loader {
+  padding-top: max(24px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+/* --- Fullscreen quiz dialog ---
+   In immersive mode the dialog expands to the whole screen instead of
+   staying a 480px card. Markup is unchanged; only the presentation
+   switches. */
+
+html.pgzx1-immersive .app-modal,
+.app-modal.is-fullscreen {
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+
+  margin: 0;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+
+  border: 0;
+  border-radius: 0;
+
+  display: flex;
+  flex-direction: column;
+}
+
+html.pgzx1-immersive .app-modal::backdrop,
+.app-modal.is-fullscreen::backdrop {
+  background: var(--bg);
+}
+
+/* Keep the content scrollable inside a fullscreen dialog. */
+html.pgzx1-immersive .app-modal .modal-content,
+.app-modal.is-fullscreen .modal-content {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Center the question block and use the extra room for bigger targets. */
+html.pgzx1-immersive .quiz-question,
+.app-modal.is-fullscreen .quiz-question {
+  margin-top: auto;
+  font-size: clamp(18px, 4.2vw, 26px);
+}
+
+html.pgzx1-immersive .quiz-options,
+.app-modal.is-fullscreen .quiz-options {
+  margin-bottom: auto;
+  gap: 12px;
+}
+
+html.pgzx1-immersive .answer-btn,
+.app-modal.is-fullscreen .answer-btn {
+  padding: 16px;
+}
+
+html.pgzx1-immersive .answer-text,
+.app-modal.is-fullscreen .answer-text {
+  font-size: clamp(14px, 3.6vw, 17px);
+}
+
+html.pgzx1-immersive .answer-key,
+.app-modal.is-fullscreen .answer-key {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+html.pgzx1-immersive .quiz-summary,
+.app-modal.is-fullscreen .quiz-summary {
+  margin: auto 0;
+  width: 100%;
+  max-width: 520px;
+  align-self: center;
+}
+
+/* Desktop fullscreen gets a comfortable reading column, not edge-to-edge
+   text across a 27" monitor. */
+@media (min-width: 900px) {
+  html.pgzx1-immersive .quiz-question,
+  html.pgzx1-immersive .quiz-options,
+  html.pgzx1-immersive .quiz-head,
+  html.pgzx1-immersive .quiz-progress,
+  html.pgzx1-immersive .quiz-feedback,
+  html.pgzx1-immersive .quiz-actions {
+    width: 100%;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .loader-fullscreen-btn {
+    padding: 9px 13px;
+  }
+
+  .fs-label {
+    font-size: 9px;
+  }
+}

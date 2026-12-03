@@ -205,25 +205,63 @@
     if (session.seconds) startTimer();
   }
 
+  let deadline = 0;
+  let pausedAt = 0;
+
   function startTimer() {
     if (timerId !== null) clearInterval(timerId);
 
+    // Count down against a wall-clock deadline instead of trusting tick
+    // counts. Background tabs throttle setInterval to roughly once a
+    // minute, which would otherwise drain the player's time while they
+    // are not even looking at the screen.
     remaining = session.seconds;
+    deadline = Date.now() + remaining * 1000;
+    pausedAt = 0;
 
-    timerId = setInterval(() => {
-      remaining -= 1;
-
+    const render = () => {
       const display = get("quizSeconds");
       if (display) display.textContent = String(Math.max(0, remaining));
+    };
+
+    render();
+
+    timerId = setInterval(() => {
+      if (pausedAt) return;
+
+      remaining = Math.ceil((deadline - Date.now()) / 1000);
 
       if (remaining <= 0) {
+        remaining = 0;
+        render();
         clearInterval(timerId);
         timerId = null;
         // Running out of time counts as a wrong answer, not a crash.
         choose(-1, { timedOut: true });
+        return;
       }
-    }, 1000);
+
+      render();
+    }, 250);
   }
+
+  // Pause the clock whenever the player leaves the tab.
+  function handleVisibility() {
+    if (!session || !session.seconds) return;
+    if (timerId === null) return;
+
+    if (document.hidden) {
+      if (!pausedAt) pausedAt = Date.now();
+      return;
+    }
+
+    if (pausedAt) {
+      deadline += Date.now() - pausedAt;
+      pausedAt = 0;
+    }
+  }
+
+  document.addEventListener("visibilitychange", handleVisibility);
 
   function choose(index, options = {}) {
     if (locked || !session) return;
@@ -406,11 +444,50 @@
     openDialog();
   }
 
+  /* ---------- FULLSCREEN INTEGRATION ---------- */
+
+  function fs() {
+    return window.PGZX1Fullscreen || null;
+  }
+
+  function syncFullscreenButton(state) {
+    const button = get("quizFullscreenToggle");
+    if (!button) return;
+
+    button.setAttribute("aria-pressed", state.active ? "true" : "false");
+    button.setAttribute(
+      "aria-label",
+      state.active ? "Exit fullscreen" : "Enter fullscreen"
+    );
+    button.classList.toggle("is-active", state.active);
+  }
+
+  function initializeFullscreen() {
+    const button = get("quizFullscreenToggle");
+    const manager = fs();
+
+    if (!button || !manager) return;
+
+    button.addEventListener("click", () => {
+      manager.toggle();
+    });
+
+    manager.subscribe(syncFullscreenButton);
+    syncFullscreenButton(manager.getState());
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeFullscreen);
+  } else {
+    initializeFullscreen();
+  }
+
   window.PGZX1Play = Object.freeze({
     openModes,
     start,
     startForCategory,
     quit,
-    isActive: () => Boolean(session)
+    isActive: () => Boolean(session),
+    syncFullscreenButton
   });
 })();
