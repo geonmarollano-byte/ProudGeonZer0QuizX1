@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax check
+        run: |
+          node --check js/core/store.js
+          node --check js/app.js
+          node --check js/loader.js
+          node --check tests/loader.test.cjs
+
+      - name: Run test suite
+        run: node tests/loader.test.cjs

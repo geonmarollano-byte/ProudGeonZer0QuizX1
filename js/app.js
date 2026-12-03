@@ -47,12 +47,32 @@ function openModal(title, content) {
   titleElement.textContent = title;
   contentElement.innerHTML = content;
 
+  lastFocusedElement = document.activeElement;
+
   if (!modal.open) modal.showModal();
+
+  // Show the dialog's close control first; <dialog> already traps Tab
+  // and closes on Escape, so focus placement is the missing piece.
+  modal.querySelector(".modal-close")?.focus?.();
 }
 
 function closeModal() {
   const modal = getElement("appModal");
   if (modal?.open) modal.close();
+}
+
+let lastFocusedElement = null;
+
+function initializeDialogBehaviour() {
+  const modal = getElement("appModal");
+  if (!modal) return;
+
+  // Return focus to whatever opened the dialog, so keyboard and
+  // screen-reader users are not dropped back at the top of the page.
+  modal.addEventListener("close", () => {
+    lastFocusedElement?.focus?.();
+    lastFocusedElement = null;
+  });
 }
 
 /* ---------- GAME MODES ---------- */
@@ -203,61 +223,60 @@ function openSettings() {
 
 /* ---------- THEME SYSTEM ---------- */
 
-function setTheme(theme) {
+const THEME_COLORS = {
+  light: "#f2f5fc",
+  original: "#101827",
+  dark: "#080d24"
+};
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+
+  document.querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", THEME_COLORS[theme] || THEME_COLORS.dark);
+}
+
+function setTheme(theme, options = {}) {
   const allowedThemes = ["original", "light", "dark"];
 
   if (!allowedThemes.includes(theme)) return;
 
-  document.documentElement.dataset.theme = theme;
+  applyTheme(theme);
 
-  document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute(
-      "content",
-      theme === "light" ? "#f2f5fc" :
-      theme === "original" ? "#101827" : "#080d24"
-    );
-
-  try {
-    localStorage.setItem("pgzx1_home_theme", theme);
-  } catch (error) {
-    console.warn("Theme preference could not be saved.");
+  if (window.PGZX1Store) {
+    window.PGZX1Store.setTheme(theme);
   }
 
-  showToast(`${theme.toUpperCase()} theme activated.`);
+  // Restoring a saved theme on load is not a user action, so it must not
+  // announce that a theme was "activated".
+  if (!options.silent) {
+    showToast(`${theme.toUpperCase()} theme activated.`);
+  }
 }
 
 function initializeTheme() {
-  let savedTheme = "dark";
-
-  try {
-    savedTheme =
-      localStorage.getItem("pgzx1_home_theme") || "dark";
-  } catch (error) {
-    console.warn("Using default theme.");
-  }
+  const savedTheme =
+    window.PGZX1Store?.getState().settings.theme || "dark";
 
   const allowedThemes = ["original", "light", "dark"];
 
   setTheme(
-    allowedThemes.includes(savedTheme) ? savedTheme : "dark"
+    allowedThemes.includes(savedTheme) ? savedTheme : "dark",
+    { silent: true }
   );
 }
 
 /* ---------- NAVIGATION ---------- */
 
 function navigateTo(section) {
-  const navItems = document.querySelectorAll(".nav-item");
+  const navItems = document.querySelectorAll(".nav-item[data-nav]");
 
-  navItems.forEach(item => item.classList.remove("active"));
-
-  const activeButton = [...navItems].find(button => {
-    const label = button.querySelector("small")?.textContent
-      .trim().toLowerCase();
-
-    return label === section;
+  navItems.forEach(item => {
+    item.classList.toggle(
+      "active",
+      item.dataset.nav === section
+    );
   });
-
-  if (activeButton) activeButton.classList.add("active");
 
   switch (section) {
     case "home":
@@ -283,6 +302,8 @@ function navigateTo(section) {
 
 /* ---------- PLAYER STATISTICS ---------- */
 
+const STAT_NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+
 function updatePlayerStatistics(stats = {}) {
   const toFiniteNumber = (value) => {
     const number = Number(value ?? 0);
@@ -298,11 +319,20 @@ function updatePlayerStatistics(stats = {}) {
   const accuracyElement = getElement("statAccuracy");
 
   if (playedElement) playedElement.textContent = Math.max(0, played);
-  if (xpElement) xpElement.textContent = Math.max(0, xp).toLocaleString();
+  if (xpElement) {
+    xpElement.textContent = STAT_NUMBER_FORMAT.format(
+      Math.max(0, xp)
+    );
+  }
   if (accuracyElement) {
     accuracyElement.textContent =
       `${Math.min(100, Math.max(0, accuracy))}%`;
   }
+}
+
+function renderStoreStats() {
+  if (!window.PGZX1Store) return;
+  updatePlayerStatistics(window.PGZX1Store.getStats());
 }
 
 /* ---------- GAME INTEGRATION ---------- */
@@ -317,12 +347,26 @@ window.addEventListener("pgzx1:update-stats", event => {
   updatePlayerStatistics(event.detail || {});
 });
 
+// The store is the single source of truth. Every module writes results
+// through it, and the home screen re-renders from the same snapshot.
+if (window.PGZX1Store) {
+  window.PGZX1Store.subscribe(() => renderStoreStats());
+}
+
 /* ---------- INITIALIZATION ---------- */
 
 function initializeHomeScreen() {
   try {
     initializeTheme();
-    updatePlayerStatistics();
+    renderStoreStats();
+    initializeDialogBehaviour();
+
+    // Reflect the saved player name instead of a hardcoded greeting.
+    const greeting = getElement("heroGreeting");
+    if (greeting && window.PGZX1Store) {
+      const name = window.PGZX1Store.getState().profile.name;
+      greeting.textContent = `WELCOME BACK, ${name}!`;
+    }
 
     window.PGZX1App.ready = true;
 
