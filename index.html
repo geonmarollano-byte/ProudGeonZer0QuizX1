@@ -8,12 +8,17 @@
   <meta name="description" content="ProudGeonZer0QuizX1 - Challenge your knowledge.">
   <title>ProudGeonZer0QuizX1</title>
   <link rel="stylesheet" href="css/style.css">
+  <noscript>
+    <style>
+      #pgzx1-loader { display: none !important; }
+    </style>
+  </noscript>
 </head>
 <body>
     
     
 <!-- PROUD GEON LOADING SCREEN -->
-<div id="pgzx1-loader" class="pg-loader" role="status" aria-live="polite" aria-label="Loading Proud Geon Quiz">
+<div id="pgzx1-loader" class="pg-loader" role="region" aria-label="Loading Proud Geon Quiz">
 
   <div class="loader-content">
 
@@ -27,13 +32,13 @@
       <div class="energy-ring">
         <div class="energy-inner">
           <span class="energy-symbol">✦</span>
-          <strong id="loader-percent" aria-label="Loading progress">0%</strong>
+          <strong id="loader-percent" aria-hidden="true">0%</strong>
         </div>
       </div>
     </div>
 
-    <div class="loader-status">
-      <span class="loading-dot"></span>
+    <div class="loader-status" role="status" aria-live="polite">
+      <span class="loading-dot" aria-hidden="true"></span>
       <span id="loader-status-text">INITIALIZING GAME...</span>
     </div>
 

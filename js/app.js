@@ -330,7 +330,14 @@ function initializeHomeScreen() {
       "ProudGeonZer0QuizX1 Home Screen Initialized."
     );
 
-    window.dispatchEvent(new CustomEvent("pgzx1:app-ready"));
+    // Report what actually initialized so the loader (and any future game
+    // module) can react to real state instead of guessing.
+    window.dispatchEvent(new CustomEvent("pgzx1:app-ready", {
+      detail: {
+        theme: document.documentElement.dataset.theme || "dark",
+        steps: ["theme", "statistics"]
+      }
+    }));
   } catch (error) {
     window.PGZX1App.error = error;
 
