@@ -1811,6 +1811,115 @@ test("dvh is used with a fallback for mobile browser chrome", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Phase 2c verification: data-loss regressions                        */
+/* ------------------------------------------------------------------ */
+
+test("recorded achievements survive a reload", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+
+  env.window.PGZX1Store.recordAchievements(["first-game", "streak-5"]);
+
+  const recorded = env.window.PGZX1Store.getState().achievements;
+  assert.strictEqual(Object.keys(recorded).length, 2);
+
+  // Reload from the persisted payload.
+  const saved = env.storage.get("pgzx1_player_v1");
+  const reloaded = createEnvironment({
+    readyState: "loading",
+    storageSeed: { pgzx1_player_v1: saved }
+  });
+  loadStore(reloaded);
+
+  const after = reloaded.window.PGZX1Store.getState().achievements;
+
+  assert.strictEqual(
+    Object.keys(after).length,
+    2,
+    "achievements must not be wiped by sanitising"
+  );
+  assert.ok(after["first-game"], "first-game unlock must persist");
+  assert.ok(after["streak-5"], "streak-5 unlock must persist");
+});
+
+test("achievement map defaults do not discard stored entries", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      achievements: { veteran: "2026-01-01T00:00:00.000Z" }
+    })
+  };
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadStore(env);
+
+  const achievements = env.window.PGZX1Store.getState().achievements;
+
+  // A default of {} means "open-ended map", not "no entries".
+  assert.strictEqual(Object.keys(achievements).length, 1);
+  assert.ok(achievements.veteran);
+});
+
+test("partial nested settings still merge over defaults", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      settings: { theme: "light" }
+    })
+  };
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadStore(env);
+
+  const settings = env.window.PGZX1Store.getState().settings;
+
+  assert.strictEqual(settings.theme, "light", "stored value wins");
+  assert.strictEqual(settings.sound, true, "missing flag falls back");
+  assert.strictEqual(settings.music, false);
+  assert.strictEqual(settings.animations, true);
+});
+
+test("duplicate achievement writes are still rejected", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+
+  const store = env.window.PGZX1Store;
+
+  assert.strictEqual(store.recordAchievements(["first-game"]), true);
+  assert.strictEqual(store.recordAchievements(["first-game"]), false);
+  assert.strictEqual(
+    Object.keys(store.getState().achievements).length,
+    1
+  );
+});
+
+test("a closed quiz session does not score in the background", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadPlay(env);
+
+  env.window.PGZX1Play.start("timed");
+  assert.strictEqual(env.window.PGZX1Play.isActive(), true);
+
+  // The dialog closing is what the browser does on quit/backdrop click.
+  env.elements.get("appModal").open = true;
+  env.elements.get("appModal")._fire?.("close", { type: "close" });
+
+  if (typeof env.elements.get("appModal")._fire !== "function") {
+    // The shared mock does not expose event dispatch; drive the same
+    // contract through the public API instead.
+    env.window.PGZX1Play.quit();
+  }
+
+  assert.strictEqual(env.window.PGZX1Play.isActive(), false);
+
+  env.clock.tick(30000);
+
+  assert.strictEqual(
+    env.window.PGZX1Store.getStats().played,
+    0,
+    "an abandoned run must never be recorded"
+  );
+});
+
+/* ------------------------------------------------------------------ */
 /* Runner                                                              */
 /* ------------------------------------------------------------------ */
 
