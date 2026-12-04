@@ -690,16 +690,47 @@ button:active {
 }
 
 .modal-option {
+  /* A single centred row with a hairline under it. Five bordered
+     boxes stacked with gaps looked like five separate screens; one
+     clean list reads as a menu. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
   width: 100%;
-  padding: 14px;
-  text-align: left;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-2);
+  min-height: 56px;
+  padding: 12px 16px;
+
+  text-align: center;
+
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+
+  font-size: 15px;
+  font-weight: 600;
+
+  transition: background .18s ease, color .18s ease;
 }
 
-.modal-option:hover {
-  border-color: var(--cyan);
+.modal-option:first-of-type {
+  border-top: 1px solid var(--border);
+}
+
+.modal-option:last-of-type {
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-option:hover,
+.modal-option:focus-visible {
+  background: var(--surface-2);
+  color: var(--cyan);
+}
+
+.modal-option:active {
+  background: var(--surface);
 }
 
 .theme-select {
@@ -1329,34 +1360,36 @@ button:active {
 
 .mode-grid {
   display: grid;
-  gap: 10px;
+  gap: 9px;
 }
 
 .mode-card {
+  /* Centred content on a wide, short row. Left-aligned text in a
+     480px column read as ragged; centring makes the list look
+     deliberate and keeps every row the same shape. */
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
 
   width: 100%;
-  padding: 15px 16px;
+  min-height: 72px;
+  padding: 12px 18px;
 
-  text-align: left;
+  text-align: center;
 
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--surface-2);
 
-  transition: border-color .2s ease, transform .2s ease;
-}
-
-.mode-card:hover,
-.mode-card:focus-visible {
-  border-color: var(--cyan);
-  transform: translateY(-1px);
+  transition: border-color .2s ease, transform .2s ease,
+    background .2s ease;
 }
 
 .mode-card strong {
   font-size: 15px;
+  line-height: 1.25;
   letter-spacing: .3px;
 }
 
@@ -1365,6 +1398,12 @@ button:active {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .6px;
+}
+
+.mode-card:hover,
+.mode-card:focus-visible {
+  border-color: var(--cyan);
+  background: var(--surface);
 }
 
 .modal-note {
@@ -2328,18 +2367,24 @@ html.pgzx1-immersive .quiz-summary {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
   padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  border: 1px solid rgba(0, 217, 255, .22);
+  border-radius: 18px;
   background:
-    radial-gradient(circle at 90% 20%, rgba(0, 217, 255, .16), transparent 55%),
+    radial-gradient(circle at 92% 18%, rgba(0, 217, 255, .14), transparent 58%),
+    linear-gradient(135deg, rgba(25, 210, 139, .07), transparent 60%),
     var(--surface-2);
+  /* The gradient used to bleed to the rounded edge and read as an open
+     border. Clipping to the radius keeps the outline whole. */
+  overflow: hidden;
 }
 
 .avatar {
   flex: 0 0 auto;
   width: 56px;
   height: 56px;
+  overflow: hidden;
   display: grid;
   place-items: center;
   font-size: 20px;
@@ -2357,7 +2402,9 @@ html.pgzx1-immersive .quiz-summary {
 
 .profile-summary strong {
   font-size: 17px;
+  line-height: 1.25;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .profile-summary span {
@@ -2403,8 +2450,12 @@ html.pgzx1-immersive .quiz-summary {
 }
 
 .field input:focus-visible {
+  /* Offset must be negative: a positive offset draws the ring outside
+     the border box, where the scrolling content clips it. Drawing it
+     inside keeps the border looking whole. */
   outline: 2px solid var(--cyan);
-  outline-offset: 1px;
+  outline-offset: -2px;
+  border-color: var(--cyan);
 }
 
 .field-hint {
@@ -2427,19 +2478,23 @@ html.pgzx1-immersive .quiz-summary {
   padding: 0;
   border: 0;
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .choice {
+  /* Compact horizontal pill: one line of text plus a small sub-line,
+     generous radius, narrow gap. Deliberately shallow, so the whole
+     Settings screen fits without scrolling on a phone. */
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 13px 14px;
+  gap: 10px;
+  padding: 9px 14px;
   min-height: 44px;
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 999px;
   background: var(--surface-2);
   cursor: pointer;
+  transition: border-color .18s ease, background .18s ease;
 }
 
 .choice:has(input:checked) {
@@ -2461,9 +2516,12 @@ html.pgzx1-immersive .quiz-summary {
 }
 
 .choice-body {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .choice-body strong {
@@ -2472,17 +2530,18 @@ html.pgzx1-immersive .quiz-summary {
 
 .choice-body small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 13px 14px;
+  gap: 12px;
+  padding: 8px 14px;
+  min-height: 48px;
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 999px;
   background: var(--surface-2);
 }
 
@@ -2490,10 +2549,15 @@ html.pgzx1-immersive .quiz-summary {
   opacity: .5;
 }
 
+/* Title and note share a line instead of stacking, which is what made
+   these rows unnecessarily tall. */
 .toggle-text {
   min-width: 0;
-  display: grid;
-  gap: 2px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .toggle-text strong {
@@ -2502,7 +2566,7 @@ html.pgzx1-immersive .quiz-summary {
 
 .toggle-text small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .switch {
@@ -2715,9 +2779,12 @@ html.pgzx1-no-animations *::after {
 
 /* --- Settings: controls must never touch each other ------------- */
 
+/* Export and Reset share one row, which saves a full line of height.
+   This is the single authoritative rule for this container. */
 .app-modal .settings-actions {
   display: grid;
-  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 2px;
 }
 
@@ -2769,11 +2836,15 @@ html.pgzx1-immersive .app-modal .section-label:first-child {
 }
 
 /* The form itself must not be wider than the dialog content. */
+/* Single authoritative rule for the profile form: constrained to a
+   comfortable column and never wider than the dialog. */
 .app-modal .profile-form {
   display: grid;
   gap: 16px;
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
 }
 
 .app-modal .profile-form > * {
@@ -3275,12 +3346,109 @@ html.pgzx1-immersive .app-modal .run-list {
 }
 
 /* The switch keeps its proportions but gains an invisible hit area. */
+/* The switch keeps its 48x28 pill no matter what. An earlier rule gave
+   the label a 44px min-height, and because the track is height:100% it
+   stretched into an egg shape. Touch size comes from the label's padding,
+   not from stretching the graphic. */
 .app-modal .switch {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 28px;
+  min-height: 28px;
+  display: block;
+  align-items: initial;
+}
+
+/* Invisible padding around the switch enlarges the tap area without
+   changing the pill's proportions. */
+.app-modal .toggle-row .switch::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+  border-radius: 999px;
 }
 
 .app-modal .switch input {
+  min-height: 0;
+  height: 100%;
+}
+
+/* ==================================================================
+   SCREEN COMPACTION
+   Settings is the one screen that must never need scrolling on a phone.
+   These rules tighten the vertical rhythm that the default page spacing
+   reserved for long-form content.
+   ================================================================== */
+
+/* Settings-specific rhythm: tighter than the general dialog. */
+.app-modal .modal-content:has(.settings-actions) {
+  gap: 10px;
+}
+
+.app-modal .modal-content:has(.settings-actions) .section-label {
+  margin: 14px 0 8px;
+}
+
+.app-modal .modal-content:has(.settings-actions) .section-label:first-child {
+  margin-top: 0;
+}
+
+/* The switches get the space the pill rows no longer use. */
+@media (max-height: 780px) {
+  .app-modal .modal-content:has(.settings-actions) .choice {
+    min-height: 44px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .app-modal .modal-content:has(.settings-actions) .toggle-row {
+    min-height: 46px;
+  }
+}
+
+/* Settings action buttons sit side by side instead of stacking, which
+   saves a full row of height. */
+.app-modal .settings-actions > button {
   min-height: 44px;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+@media (max-width: 380px) {
+  .app-modal .settings-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- MODE + CATEGORY LISTS ---------- */
+
+/* Keep the lists centred in the dialog rather than hugging the left
+   edge of a wide screen. */
+.app-modal .mode-grid {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.app-modal .title-categories,
+.app-modal .modal-option {
+  width: 100%;
+}
+
+/* The category list is one block, so it gets one shared container. */
+.app-modal .modal-content .modal-option + .modal-option {
+  margin-top: 0;
+}
+
+/* ---------- PROFILE ---------- */
+
+/* The character counter sits under the field; give it its own line so it
+   never collides with the hint text. */
+.app-modal .field-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
