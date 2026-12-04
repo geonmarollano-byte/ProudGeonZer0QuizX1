@@ -57,10 +57,15 @@
       const incoming = target?.[key];
 
       if (isPlainObject(fallback)) {
-        output[key] = mergeDefaults(
-          isPlainObject(incoming) ? incoming : {},
-          fallback
-        );
+        // A default of {} describes an open-ended map (achievements are
+        // keyed by id), not a fixed shape. Recursing into zero keys would
+        // discard every stored entry, so treat it as pass-through data.
+        output[key] = Object.keys(fallback).length === 0
+          ? (isPlainObject(incoming) ? { ...incoming } : {})
+          : mergeDefaults(
+              isPlainObject(incoming) ? incoming : {},
+              fallback
+            );
       } else if (Array.isArray(fallback)) {
         output[key] = Array.isArray(incoming)
           ? incoming.slice(0, HISTORY_LIMIT)
