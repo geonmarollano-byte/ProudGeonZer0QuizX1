@@ -23,11 +23,17 @@ jobs:
           node --check js/core/audio.js
           node --check js/core/fullscreen.js
           node --check js/data/questions.js
+          node --check js/data/achievements.js
           node --check js/game/quiz-engine.js
+          node --check js/game/achievement-engine.js
           node --check js/systems/play.js
           node --check js/systems/statistics.js
           node --check js/systems/profile.js
           node --check js/systems/settings.js
+          node --check js/systems/achievements.js
+          node --check js/systems/collection.js
+          node --check js/systems/leaderboard.js
+          node --check js/systems/progression.js
           node --check js/app.js
           node --check js/loader.js
           node --check tests/loader.test.cjs

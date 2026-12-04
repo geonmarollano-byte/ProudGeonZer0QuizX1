@@ -150,9 +150,26 @@ function selectCategory(category) {
 /* ---------- LEADERBOARD ---------- */
 
 function openLeaderboard() {
+  if (window.PGZX1Leaderboard) {
+    window.PGZX1Leaderboard.open();
+    return;
+  }
+
   openModal("Leaderboard", `
-    <p>Your player rankings will appear here.</p>
-    <p>Connect this section to your leaderboard data source.</p>
+    <p>The leaderboard module has not loaded yet.</p>
+    <p>Please reload the page to try again.</p>
+  `);
+}
+
+function openCollection() {
+  if (window.PGZX1Collection) {
+    window.PGZX1Collection.open();
+    return;
+  }
+
+  openModal("Collection", `
+    <p>The collection module has not loaded yet.</p>
+    <p>Please reload the page to try again.</p>
   `);
 }
 
@@ -173,9 +190,14 @@ function openProgressDashboard() {
 /* ---------- ACHIEVEMENTS ---------- */
 
 function openAchievements() {
+  if (window.PGZX1AchievementsModule) {
+    window.PGZX1AchievementsModule.open();
+    return;
+  }
+
   openModal("Achievements", `
-    <p>🏆 Achievement collection</p>
-    <p>Your unlocked awards will appear here.</p>
+    <p>The achievements module has not loaded yet.</p>
+    <p>Please reload the page to try again.</p>
   `);
 }
 

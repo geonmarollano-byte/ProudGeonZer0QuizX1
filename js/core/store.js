@@ -29,6 +29,7 @@
       correct: 0,
       total: 0,
       bestScore: 0,
+      bestStreak: 0,
       xp: 0
     },
     achievements: {},
@@ -92,6 +93,7 @@
     safe.stats.correct = toCount(safe.stats.correct);
     safe.stats.total = toCount(safe.stats.total);
     safe.stats.bestScore = toCount(safe.stats.bestScore);
+    safe.stats.bestStreak = toCount(safe.stats.bestStreak);
     safe.stats.xp = toCount(safe.stats.xp);
 
     // Correct answers can never exceed questions answered.
@@ -257,10 +259,11 @@
   }
 
   function getStats() {
-    const { played, correct, total, bestScore, xp } = state.stats;
+    const { played, correct, total, bestScore, bestStreak, xp } =
+      state.stats;
     const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
 
-    return { played, correct, total, bestScore, xp, accuracy };
+    return { played, correct, total, bestScore, bestStreak, xp, accuracy };
   }
 
   function setTheme(theme) {
@@ -327,6 +330,13 @@
     state.stats.bestScore = Math.max(
       state.stats.bestScore,
       toCount(result.score)
+    );
+
+    // Longest correct streak across all runs. The engine already computes
+    // it per run; this keeps the all-time maximum.
+    state.stats.bestStreak = Math.max(
+      state.stats.bestStreak,
+      toCount(result.bestStreak)
     );
 
     state.history.unshift({
