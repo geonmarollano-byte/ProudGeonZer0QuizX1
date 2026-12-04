@@ -159,9 +159,14 @@ function openLeaderboard() {
 /* ---------- PROGRESS DASHBOARD ---------- */
 
 function openProgressDashboard() {
-  openModal("My Progress", `
-    <p>Track your quiz history, XP, and accuracy.</p>
-    <p>Your existing player statistics should be connected here.</p>
+  if (window.PGZX1Statistics) {
+    window.PGZX1Statistics.open();
+    return;
+  }
+
+  openModal("Statistics", `
+    <p>The statistics module has not loaded yet.</p>
+    <p>Please reload the page to try again.</p>
   `);
 }
 
@@ -177,9 +182,14 @@ function openAchievements() {
 /* ---------- PLAYER PROFILE ---------- */
 
 function openPlayerProfile() {
+  if (window.PGZX1Profile) {
+    window.PGZX1Profile.open();
+    return;
+  }
+
   openModal("Player Profile", `
-    <p>Welcome to your player profile.</p>
-    <p>Connect your existing player account and saved progress.</p>
+    <p>The profile module has not loaded yet.</p>
+    <p>Please reload the page to try again.</p>
   `);
 }
 
@@ -195,6 +205,11 @@ function openNotifications() {
 /* ---------- SETTINGS ---------- */
 
 function openSettings() {
+  if (window.PGZX1Settings) {
+    window.PGZX1Settings.open();
+    return;
+  }
+
   const currentTheme =
     document.documentElement.dataset.theme || "dark";
 
@@ -332,6 +347,22 @@ function renderStoreStats() {
   updatePlayerStatistics(window.PGZX1Store.getStats());
 }
 
+function renderGreeting() {
+  const greeting = getElement("heroGreeting");
+  if (!greeting || !window.PGZX1Store) return;
+
+  const name = window.PGZX1Store.getState().profile.name;
+  greeting.textContent = `WELCOME BACK, ${name}!`;
+}
+
+// The profile module announces a save so the greeting updates without a
+// reload; the store subscription already covers stat changes.
+window.addEventListener("pgzx1:profile-updated", renderGreeting);
+window.addEventListener("pgzx1:progress-reset", () => {
+  renderStoreStats();
+  renderGreeting();
+});
+
 /* ---------- GAME INTEGRATION ---------- */
 
 // Existing game code can send updated statistics using:
@@ -358,12 +389,15 @@ function initializeHomeScreen() {
     renderStoreStats();
     initializeDialogBehaviour();
 
-    // Reflect the saved player name instead of a hardcoded greeting.
-    const greeting = getElement("heroGreeting");
-    if (greeting && window.PGZX1Store) {
-      const name = window.PGZX1Store.getState().profile.name;
-      greeting.textContent = `WELCOME BACK, ${name}!`;
-    }
+    renderGreeting();
+
+    // Apply saved settings (animations, theme) before the first paint of
+    // the home screen so the player never sees a flash of the default.
+    window.PGZX1Settings?.initialize?.();
+
+    // Settings and other modules drive the theme through this handle
+    // rather than duplicating the THEME_COLORS table.
+    window.PGZX1App.setTheme = setTheme;
 
     window.PGZX1App.ready = true;
 

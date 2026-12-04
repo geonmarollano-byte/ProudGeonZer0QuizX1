@@ -35,6 +35,26 @@ const STORE_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/core/store.js"),
   "utf8"
 );
+const UI_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/core/ui.js"),
+  "utf8"
+);
+const AUDIO_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/core/audio.js"),
+  "utf8"
+);
+const STATISTICS_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/statistics.js"),
+  "utf8"
+);
+const PROFILE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/profile.js"),
+  "utf8"
+);
+const SETTINGS_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/settings.js"),
+  "utf8"
+);
 const HTML_SOURCE = fs.readFileSync(
   path.join(PROJECT_ROOT, "index.html"),
   "utf8"
@@ -425,6 +445,27 @@ function loadPlay(env) {
 function loadApp(env) {
   loadStore(env);
   vm.runInContext(APP_CODE, env.window);
+}
+
+function loadUI(env) {
+  vm.runInContext(UI_CODE, env.window);
+}
+
+function loadAudio(env) {
+  loadStore(env);
+  loadUI(env);
+  vm.runInContext(AUDIO_CODE, env.window);
+}
+
+// The three phase 2c modules share the same prerequisites.
+function loadModules(env) {
+  loadStore(env);
+  loadUI(env);
+  vm.runInContext(AUDIO_CODE, env.window);
+  loadQuiz(env);
+  vm.runInContext(STATISTICS_CODE, env.window);
+  vm.runInContext(PROFILE_CODE, env.window);
+  vm.runInContext(SETTINGS_CODE, env.window);
 }
 
 function loaderElement(env) {
@@ -1917,6 +1958,425 @@ test("a closed quiz session does not score in the background", () => {
     0,
     "an abandoned run must never be recorded"
   );
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: shared UI primitives                                     */
+/* ------------------------------------------------------------------ */
+
+test("ui escapes every character that could break innerHTML", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadUI(env);
+
+  const escaped = env.window.PGZX1UI.escapeHtml(`<img src=x onerror="a">&'`);
+
+  assert.ok(!escaped.includes("<"), "angle brackets must be encoded");
+  assert.ok(escaped.includes("&lt;img"));
+  assert.ok(escaped.includes("&quot;"));
+  assert.ok(escaped.includes("&#39;"));
+  assert.ok(escaped.includes("&amp;"));
+});
+
+test("ui formats relative times without throwing on bad input", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadUI(env);
+
+  const ui = env.window.PGZX1UI;
+
+  assert.strictEqual(ui.relativeTime("not-a-date"), "\u2014");
+  assert.strictEqual(ui.relativeTime(null), "\u2014");
+
+  const now = new Date().toISOString();
+  assert.strictEqual(ui.relativeTime(now), "just now");
+
+  const old = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+  assert.strictEqual(ui.relativeTime(old), "3h ago");
+});
+
+test("ui presents a modal with title and body", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadUI(env);
+
+  env.window.PGZX1UI.present("Title Here", "<p>Body</p>");
+
+  assert.strictEqual(env.elements.get("modalTitle").textContent, "Title Here");
+  assert.strictEqual(env.elements.get("modalContent").innerHTML, "<p>Body</p>");
+  assert.strictEqual(env.elements.get("appModal").open, true);
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: audio                                                     */
+/* ------------------------------------------------------------------ */
+
+test("audio stays silent when the sound setting is off", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadAudio(env);
+
+  let played = 0;
+  env.window.AudioContext = function () {
+    played += 1;
+    return { currentTime: 0, state: "running", destination: {},
+      createOscillator: () => ({ frequency: {}, connect() {}, start() {}, stop() {} }),
+      createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} })
+    };
+  };
+
+  env.window.PGZX1Store.updateSettings({ sound: false });
+  env.window.PGZX1Audio.correct();
+
+  assert.strictEqual(played, 0, "no context may be created when muted");
+});
+
+test("audio does not throw without WebAudio support", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadAudio(env);
+
+  env.window.PGZX1Store.updateSettings({ sound: true });
+
+  // No AudioContext on this sandbox at all.
+  assert.strictEqual(env.window.PGZX1Audio.isSupported(), false);
+  assert.doesNotThrow(() => {
+    env.window.PGZX1Audio.correct();
+    env.window.PGZX1Audio.wrong();
+    env.window.PGZX1Audio.complete();
+    env.window.PGZX1Audio.tap();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: statistics                                                */
+/* ------------------------------------------------------------------ */
+
+test("statistics renders real recorded numbers", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  store.recordResult({ mode: "classic", total: 10, correct: 8, score: 840, xp: 120 });
+  store.recordResult({ mode: "timed", total: 10, correct: 10, score: 1050, xp: 150 });
+
+  env.window.PGZX1Statistics.open();
+
+  const html = env.elements.get("modalContent").innerHTML;
+  const stats = store.getStats();
+
+  assert.strictEqual(stats.played, 2);
+  assert.ok(html.includes("90%"), "accuracy 18/20 must render as 90%");
+  assert.ok(html.includes("1,050"), "best score must be formatted");
+  assert.ok(html.includes("270"), "total xp 120+150");
+  assert.ok(html.includes("18"), "18 correct");
+  assert.ok(html.includes("20"), "20 answered");
+});
+
+test("statistics shows an empty state instead of fake data", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Statistics.open();
+
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("0%"), "accuracy on zero runs is 0%, not invented");
+  assert.ok(/No runs yet|No runs recorded/.test(html));
+  assert.ok(!/NaN|undefined|null/.test(html), "no undefined leaks into markup");
+});
+
+test("statistics breaks down by mode and category from history", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  store.recordResult({ mode: "classic", category: "Science", total: 10, correct: 9 });
+  store.recordResult({ mode: "classic", category: "Science", total: 10, correct: 7 });
+  store.recordResult({ mode: "timed", category: "History", total: 10, correct: 5 });
+
+  env.window.PGZX1Statistics.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("Science"), "category must be grouped");
+  assert.ok(html.includes("History"));
+  // Science: 16/20 = 80%
+  assert.ok(html.includes("80%"), "Science accuracy is 16/20 = 80%");
+  // History: 5/10 = 50%
+  assert.ok(html.includes("50%"), "History accuracy is 5/10 = 50%");
+});
+
+test("escalated profile name cannot inject markup into statistics", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Store.updateProfile({ name: "<script>x</script>" });
+  env.window.PGZX1Statistics.open();
+
+  const html = env.elements.get("modalContent").innerHTML;
+  assert.ok(!html.includes("<script>"), "inline script must never reach the DOM");
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: profile                                                   */
+/* ------------------------------------------------------------------ */
+
+test("profile persists a saved name and avatar", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  assert.strictEqual(store.updateProfile({ name: "Geon", avatar: "GG" }), true);
+
+  const saved = JSON.parse(env.storage.get("pgzx1_player_v1"));
+  assert.strictEqual(saved.profile.name, "Geon");
+  assert.strictEqual(saved.profile.avatar, "GG");
+});
+
+test("profile rejects names over the limit and empty names", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+
+  store.updateProfile({ name: "x".repeat(40) });
+  assert.strictEqual(store.getState().profile.name.length, 16);
+
+  store.updateProfile({ name: "   " });
+  assert.strictEqual(store.getState().profile.name, "PLAYER");
+});
+
+test("profile avatar keeps an emoji intact rather than splitting it", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  store.updateProfile({ avatar: "\u{1F3AE}" });
+
+  // A single code point, not a lone surrogate.
+  assert.strictEqual(store.getState().profile.avatar, "\u{1F3AE}");
+  assert.strictEqual(store.getState().profile.avatar.length, 2);
+});
+
+test("profile open renders the current values into the form", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Store.updateProfile({ name: "Nova", avatar: "NV" });
+  env.window.PGZX1Profile.open();
+
+  const html = env.elements.get("modalContent").innerHTML;
+  assert.ok(html.includes('value="Nova"'));
+  assert.ok(html.includes('value="NV"'));
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: settings                                                  */
+/* ------------------------------------------------------------------ */
+
+test("settings toggles persist to the store", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+
+  assert.strictEqual(store.updateSettings({ animations: false }), true);
+  assert.strictEqual(store.getState().settings.animations, false);
+
+  assert.strictEqual(store.updateSettings({ sound: false }), true);
+  assert.strictEqual(store.getState().settings.sound, false);
+
+  const saved = JSON.parse(env.storage.get("pgzx1_player_v1"));
+  assert.strictEqual(saved.settings.animations, false);
+  assert.strictEqual(saved.settings.sound, false);
+});
+
+test("settings apply animations class to the document", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Settings.apply({ animations: false, theme: "dark" });
+  assert.strictEqual(
+    env.document.documentElement.classList.contains("pgzx1-no-animations"),
+    true
+  );
+
+  env.window.PGZX1Settings.apply({ animations: true, theme: "dark" });
+  assert.strictEqual(
+    env.document.documentElement.classList.contains("pgzx1-no-animations"),
+    false
+  );
+});
+
+test("settings open renders controls that are all functional", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Settings.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("themeChoice"), "theme radios");
+  assert.ok(html.includes("settingAnimations"), "animations toggle");
+  assert.ok(html.includes("exportProgress"), "export button");
+  assert.ok(html.includes("showReset"), "reset button");
+
+  // Sound is only offered when the browser can actually produce it.
+  if (env.window.PGZX1Audio?.isSupported?.()) {
+    assert.ok(html.includes("settingSound"));
+  } else {
+    assert.ok(!html.includes("settingSound"), "no dead toggle when audio is unavailable");
+  }
+});
+
+test("settings never expose the unused music field", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Settings.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(!html.includes("settingMusic"));
+  assert.ok(!/music/i.test(html), "no music control until there is music to gate");
+
+  // The stored field survives for a future phase.
+  assert.strictEqual(
+    typeof env.window.PGZX1Store.getState().settings.music,
+    "boolean"
+  );
+});
+
+test("reset keeps profile and settings but clears progress", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+
+  store.updateProfile({ name: "Keeper", avatar: "KP" });
+  store.updateSettings({ theme: "light", sound: false });
+  store.recordResult({ mode: "classic", total: 10, correct: 9, score: 900, xp: 100 });
+  store.recordAchievements(["first-game"]);
+
+  assert.strictEqual(store.getStats().played, 1);
+
+  assert.strictEqual(store.resetProgress(), true);
+
+  const after = store.getState();
+  assert.strictEqual(after.profile.name, "Keeper", "identity is preserved");
+  assert.strictEqual(after.settings.theme, "light", "preferences are preserved");
+  assert.strictEqual(after.settings.sound, false);
+
+  assert.strictEqual(after.stats.played, 0, "progress is cleared");
+  assert.strictEqual(after.stats.xp, 0);
+  assert.strictEqual(after.history.length, 0);
+});
+
+test("export produces valid JSON of the whole state", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  env.window.PGZX1Store.recordResult({ mode: "classic", total: 10, correct: 4 });
+  const payload = env.window.PGZX1Store.exportState();
+
+  const parsed = JSON.parse(payload);
+  assert.strictEqual(parsed.stats.played, 1);
+  assert.ok(Array.isArray(parsed.history));
+  assert.ok(parsed.profile);
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: history sanitising                                        */
+/* ------------------------------------------------------------------ */
+
+test("history persists the category from the engine summary", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  store.recordResult({
+    mode: "classic", category: "Technology", total: 10, correct: 8, score: 840, xp: 120
+  });
+
+  const entry = store.getState().history[0];
+  assert.strictEqual(entry.category, "Technology");
+
+  const saved = JSON.parse(env.storage.get("pgzx1_player_v1"));
+  assert.strictEqual(saved.history[0].category, "Technology");
+});
+
+test("corrupt history entries are rebuilt instead of trusted", () => {
+  const seed = {
+    pgzx1_player_v1: JSON.stringify({
+      version: 1,
+      history: [
+        { at: "garbage", mode: "../evil", correct: 99, total: 5, score: "x", xp: -3 },
+        "not-an-object",
+        null
+      ]
+    })
+  };
+
+  const env = createEnvironment({ readyState: "loading", storageSeed: seed });
+  loadStore(env);
+
+  const history = env.window.PGZX1Store.getState().history;
+
+  assert.strictEqual(history.length, 1, "non-object entries are dropped");
+  assert.strictEqual(history[0].correct, 5, "correct cannot exceed total");
+  assert.strictEqual(history[0].accuracy, 100);
+  assert.strictEqual(history[0].score, 0, "non-numeric score becomes 0");
+  assert.strictEqual(history[0].xp, 0, "negative xp becomes 0");
+  assert.ok(!Number.isNaN(Date.parse(history[0].at)), "invalid date is replaced");
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2c: storage-unavailable honesty                               */
+/* ------------------------------------------------------------------ */
+
+test("a false write flag does not mean the change was lost", () => {
+  const env = createEnvironment({ readyState: "loading", failStorage: true });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+
+  // Storage rejects every write, so recordResult reports false...
+  const persisted = store.updateProfile({ name: "Memory", avatar: "MM" });
+
+  assert.strictEqual(persisted, false, "nothing reached the disk");
+  assert.strictEqual(store.isMemoryOnly(), true);
+
+  // ...but the change is genuinely applied. The UI must check state,
+  // not trust the flag, or it tells the player their save failed.
+  assert.strictEqual(store.getState().profile.name, "Memory");
+  assert.strictEqual(store.getState().profile.avatar, "MM");
+});
+
+test("reset applies in memory even when it cannot be persisted", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadModules(env);
+
+  const store = env.window.PGZX1Store;
+  store.recordResult({ mode: "classic", total: 10, correct: 5 });
+
+  assert.strictEqual(store.getStats().played, 1);
+
+  env.window.localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+
+  store.resetProgress();
+
+  // Regardless of the return flag, the observable state is reset.
+  assert.strictEqual(store.getStats().played, 0);
+  assert.strictEqual(store.getState().history.length, 0);
+});
+
+test("statistics still renders with storage disabled", () => {
+  const env = createEnvironment({ readyState: "loading", failStorage: true });
+  loadModules(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", category: "Science", total: 10, correct: 6
+  });
+
+  assert.doesNotThrow(() => env.window.PGZX1Statistics.open());
+
+  const html = env.elements.get("modalContent").innerHTML;
+  assert.ok(html.includes("60%"), "memory-mode stats must still be accurate");
 });
 
 /* ------------------------------------------------------------------ */

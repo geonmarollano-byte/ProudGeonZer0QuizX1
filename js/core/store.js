@@ -106,6 +106,36 @@
       safe.settings.theme = "dark";
     }
 
+    // History entries are shown back to the player, so each one is
+    // rebuilt from the fields the UI reads. Unknown keys are dropped and
+    // every number is forced into a sane range.
+    const sourceHistory = Array.isArray(safe.history) ? safe.history : [];
+
+    safe.history = sourceHistory
+      .filter(isPlainObject)
+      .slice(0, HISTORY_LIMIT)
+      .map((entry) => {
+        const total = toCount(entry.total);
+        const correct = Math.min(toCount(entry.correct), total);
+        const at = String(entry.at || "");
+
+        return {
+          at: Number.isFinite(Date.parse(at))
+            ? at
+            : new Date(0).toISOString(),
+          mode: String(entry.mode || "classic").slice(0, 24),
+          category:
+            typeof entry.category === "string"
+              ? entry.category.slice(0, 32)
+              : null,
+          correct,
+          total,
+          accuracy: total > 0 ? Math.round((correct / total) * 100) : 0,
+          score: toCount(entry.score),
+          xp: toCount(entry.xp)
+        };
+      });
+
     return safe;
   }
 
@@ -302,6 +332,10 @@
     state.history.unshift({
       at: new Date().toISOString(),
       mode,
+      category:
+        typeof result.category === "string"
+          ? result.category.slice(0, 32)
+          : null,
       correct: safeCorrect,
       total,
       accuracy,

@@ -299,6 +299,16 @@
         }
       });
 
+    // Audio is fire-and-forget: if it is unavailable or muted the quiz
+    // continues exactly as before.
+    if (options.timedOut) {
+      window.PGZX1Audio?.wrong?.();
+    } else if (result.correct) {
+      window.PGZX1Audio?.correct?.();
+    } else {
+      window.PGZX1Audio?.wrong?.();
+    }
+
     if (feedback) {
       if (options.timedOut) {
         feedback.textContent = `Time's up! Answer: ${question.options[question.answer]}`;
@@ -340,6 +350,10 @@
     const answeredAny = summary.answered > 0;
     session = null;
     locked = false;
+
+    if (reason === "complete") {
+      window.PGZX1Audio?.complete?.();
+    }
 
     // Never record an abandoned run that scored nothing: that would
     // inflate "games played" without the player having played.
