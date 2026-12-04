@@ -1451,7 +1451,7 @@ test("play system exposes its public API", () => {
   assert.strictEqual(Object.isFrozen(play), true);
   assert.deepStrictEqual(
     Object.keys(play).sort(),
-    ["isActive", "openModes", "quit", "start", "startForCategory", "syncFullscreenButton"]
+    ["isActive", "openModes", "quit", "start", "startForCategory"]
   );
 });
 
@@ -1669,20 +1669,34 @@ test("loader fullscreen button reflects and drives state", () => {
   assert.strictEqual(button.classes.has("is-active"), false);
 });
 
-test("quiz fullscreen toggle reflects and drives state", () => {
+test("the quiz screen offers no fullscreen control", () => {
+  // Fullscreen lives on the loading screen and in Settings only. A second
+  // control in the quiz header was removed deliberately.
+  assert.ok(
+    !/quizFullscreenToggle/.test(HTML_SOURCE),
+    "the quiz header must not carry a fullscreen toggle"
+  );
+  assert.ok(
+    !/quizFullscreenToggle/.test(PLAY_CODE),
+    "play.js must not wire a fullscreen toggle"
+  );
+
   const env = createEnvironment({ readyState: "loading" });
   loadFullscreen(env);
   loadPlay(env);
 
-  const button = env.elements.get("quizFullscreenToggle");
-  assert.ok(button, "quiz header needs a fullscreen toggle");
-
-  env.window.PGZX1Play.syncFullscreenButton(
-    env.window.PGZX1Fullscreen.enter()
+  assert.strictEqual(
+    typeof env.window.PGZX1Play.syncFullscreenButton,
+    "undefined",
+    "the stale API entry should be gone"
   );
+});
 
-  assert.strictEqual(button.attrs["aria-pressed"], "true");
-  assert.strictEqual(button.attrs["aria-label"], "Exit fullscreen");
+test("the loading screen keeps its own fullscreen control", () => {
+  assert.ok(
+    /id="loaderFullscreen"/.test(HTML_SOURCE),
+    "the loader button is one of the two allowed entry points"
+  );
 });
 
 test("fullscreen control sits outside the loader live region", () => {
@@ -2377,6 +2391,169 @@ test("statistics still renders with storage disabled", () => {
 
   const html = env.elements.get("modalContent").innerHTML;
   assert.ok(html.includes("60%"), "memory-mode stats must still be accurate");
+});
+
+/* ------------------------------------------------------------------ */
+/* Fullscreen consolidation                                            */
+/* ------------------------------------------------------------------ */
+
+test("fullscreen exists only on the loader and in settings", () => {
+  // The two allowed entry points.
+  assert.ok(/id="loaderFullscreen"/.test(HTML_SOURCE));
+  assert.ok(/settingFullscreen/.test(SETTINGS_CODE));
+
+  // Nothing anywhere else offers it.
+  assert.ok(!/quizFullscreenToggle/.test(HTML_SOURCE));
+  assert.ok(!/fullscreen/i.test(APP_CODE), "app.js must not own a control");
+});
+
+test("the dialog is full-bleed rather than a floating panel", () => {
+  const rule = CSS_SOURCE.match(
+    /\n\.app-modal \{([\s\S]*?)\n\}/
+  );
+
+  assert.ok(rule, "expected a base .app-modal rule");
+
+  assert.ok(
+    /width:\s*100%/.test(rule[1]),
+    "the dialog must span the viewport"
+  );
+  assert.ok(
+    /max-width:\s*100%/.test(rule[1]),
+    "no fixed card width may remain"
+  );
+  assert.ok(
+    /border-radius:\s*0/.test(rule[1]),
+    "a full-bleed screen has no rounded card corners"
+  );
+  assert.ok(
+    !/min\(92%/.test(rule[1]),
+    "the old 480px card sizing must be gone"
+  );
+});
+
+test("the home shell is full-bleed", () => {
+  const rule = CSS_SOURCE.match(/\n\.app-shell \{([\s\S]*?)\n\}/);
+  assert.ok(rule);
+  assert.ok(/width:\s*100%/.test(rule[1]));
+  assert.ok(!/min\(100% - 40px/.test(rule[1]), "no inset card gutters");
+});
+
+test("settings fullscreen toggle drives the manager", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadStore(env);
+  loadUI(env);
+  loadFullscreen(env);
+  loadQuiz(env);
+  vm.runInContext(STATISTICS_CODE, env.window);
+  vm.runInContext(PROFILE_CODE, env.window);
+  vm.runInContext(SETTINGS_CODE, env.window);
+
+  env.window.PGZX1Settings.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  // When the API is available the control must be present.
+  if (env.window.PGZX1Fullscreen.getState().apiSupported) {
+    assert.ok(html.includes("settingFullscreen"), "settings needs the toggle");
+  }
+});
+
+test("setPreference(true) turns immersive on and remembers it", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  env.window.PGZX1Fullscreen.setPreference(true);
+
+  assert.strictEqual(
+    env.documentElement.classes.has("pgzx1-immersive"),
+    true,
+    "the layout goes immersive immediately"
+  );
+  assert.strictEqual(env.storage.get("pgzx1_prefer_fullscreen"), "1");
+  assert.strictEqual(env.window.PGZX1Fullscreen.preferenceEnabled(), true);
+});
+
+test("setPreference(false) restores the framed layout", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  env.window.PGZX1Fullscreen.setPreference(true);
+  env.window.PGZX1Fullscreen.setPreference(false);
+
+  assert.strictEqual(
+    env.documentElement.classes.has("pgzx1-immersive"),
+    false
+  );
+  assert.strictEqual(env.storage.get("pgzx1_prefer_fullscreen"), "0");
+  assert.strictEqual(env.window.PGZX1Fullscreen.preferenceEnabled(), false);
+});
+
+test("auto request fires on the first gesture only", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  let requests = 0;
+  env.documentElement.requestFullscreen = () => {
+    requests += 1;
+    return Promise.resolve();
+  };
+
+  env.window.PGZX1Fullscreen.setPreference(true);
+  assert.strictEqual(requests, 0, "nothing may happen before a gesture");
+
+  env.document.dispatchEvent({ type: "pointerdown", button: 0 });
+  assert.strictEqual(requests, 1, "the first gesture grants fullscreen");
+
+  env.document.dispatchEvent({ type: "pointerdown", button: 0 });
+  assert.strictEqual(requests, 1, "it must not fire again");
+});
+
+test("auto request ignores modifier keys and Escape", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  let requests = 0;
+  env.documentElement.requestFullscreen = () => {
+    requests += 1;
+    return Promise.resolve();
+  };
+
+  env.window.PGZX1Fullscreen.setPreference(true);
+
+  env.document.dispatchEvent({ type: "keydown", key: "Escape" });
+  env.document.dispatchEvent({ type: "keydown", key: "s", ctrlKey: true });
+
+  assert.strictEqual(requests, 0, "those are not opt-in gestures");
+});
+
+test("turning the preference off cancels a pending auto request", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  let requests = 0;
+  env.documentElement.requestFullscreen = () => {
+    requests += 1;
+    return Promise.resolve();
+  };
+
+  env.window.PGZX1Fullscreen.setPreference(true);
+  env.window.PGZX1Fullscreen.setPreference(false);
+
+  env.document.dispatchEvent({ type: "pointerdown", button: 0 });
+
+  assert.strictEqual(requests, 0, "an un-opted player must never be forced");
+});
+
+test("a disabled fullscreen API still leaves the game usable", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadFullscreen(env);
+
+  // No fullscreen API on the element at all, like an iOS or locked iframe.
+  const state = env.window.PGZX1Fullscreen.enter();
+
+  assert.strictEqual(state.apiSupported, false);
+  assert.strictEqual(state.immersive, true, "the CSS layer still engages");
+  assert.strictEqual(state.active, true);
 });
 
 /* ------------------------------------------------------------------ */
