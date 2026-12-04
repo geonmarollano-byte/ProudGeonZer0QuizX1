@@ -912,7 +912,7 @@ button:active {
   justify-content: center;
 
   overflow: hidden;
-  padding: 24px;
+  padding: 0;
 
   background:
     radial-gradient(
@@ -1567,10 +1567,12 @@ button:active {
 /* --- Loading screen button (top of the overlay) --- */
 
 .loader-fullscreen-btn {
-  position: absolute;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(18px, env(safe-area-inset-right));
-  z-index: 3;
+  /* Fixed, not absolute: the loader content scrolls on short screens and
+     the control must never scroll out of reach. */
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 200;
 
   display: inline-flex;
   align-items: center;
@@ -1579,37 +1581,50 @@ button:active {
   min-height: 44px;
   padding: 10px 16px;
 
-  color: var(--cyan);
+  color: #e8f4ff;
   font-size: 10px;
   font-weight: 900;
-  letter-spacing: 1.4px;
+  letter-spacing: 1.2px;
 
-  border: 1px solid rgba(0, 217, 255, .35);
+  border: 1px solid rgba(0, 217, 255, .5);
   border-radius: 999px;
-  background: rgba(0, 217, 255, .1);
 
-  backdrop-filter: blur(6px);
+  /* Solid enough to stay readable over the animated backdrop. */
+  background: rgba(8, 20, 46, .92);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, .5),
+    inset 0 1px 0 rgba(255, 255, 255, .07);
+
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 
   transition:
     border-color .2s ease,
     background .2s ease,
-    color .2s ease;
+    color .2s ease,
+    transform .12s ease;
 }
 
 .loader-fullscreen-btn:hover,
 .loader-fullscreen-btn:focus-visible {
+  color: #fff;
   border-color: var(--cyan);
-  background: rgba(0, 217, 255, .2);
+  background: rgba(16, 40, 78, .96);
+}
+
+.loader-fullscreen-btn:active {
+  transform: scale(.97);
 }
 
 .loader-fullscreen-btn.is-active {
   color: var(--green);
-  border-color: rgba(25, 210, 139, .45);
-  background: rgba(25, 210, 139, .14);
+  border-color: rgba(25, 210, 139, .55);
+  background: rgba(9, 46, 34, .94);
 }
 
 .fs-icon {
-  font-size: 14px;
+  display: block;
+  font-size: 13px;
   line-height: 1;
 }
 
@@ -1787,5 +1802,217 @@ html.pgzx1-immersive .quiz-summary,
 
   .fs-label {
     font-size: 9px;
+  }
+}
+
+/* ==========================================
+   FULLSCREEN LAYOUT CORRECTIONS
+   Fixes clipping on short and landscape viewports.
+========================================== */
+
+/* The loader no longer hides its own overflow. On a 375px-tall landscape
+   phone the content stack is taller than the screen, so hiding it made
+   the footer unreachable. The overlay itself never scrolls; the inner
+   wrapper does, and the button stays pinned above it. */
+
+.loader-scroll {
+  position: relative;
+  z-index: 2;
+
+  width: 100%;
+  height: 100%;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+
+  padding:
+    max(78px, calc(env(safe-area-inset-top) + 62px))
+    max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+}
+
+.loader-content {
+  flex: 0 0 auto;
+  margin: auto;
+}
+
+/* --- Short viewports: compress the loader vertically --- */
+
+@media (max-height: 700px) {
+  .loader-scroll {
+    padding-top: max(70px, calc(env(safe-area-inset-top) + 56px));
+  }
+
+  .energy-ring {
+    width: 128px;
+    height: 128px;
+  }
+
+  .energy-inner {
+    width: 112px;
+    height: 112px;
+  }
+
+  .loader-motivation {
+    margin-top: 18px;
+  }
+}
+
+/* Landscape phones: two columns so nothing needs scrolling. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .loader-scroll {
+    align-items: flex-start;
+    padding-top: max(64px, calc(env(safe-area-inset-top) + 52px));
+  }
+
+  .loader-content {
+    width: 100%;
+    max-width: 760px;
+
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "brand  quote"
+      "ring   quote"
+      "ring   footer"
+      "status footer"
+      "bar    footer";
+    align-items: center;
+    column-gap: 28px;
+    row-gap: 10px;
+
+    text-align: left;
+  }
+
+  .loader-brand { grid-area: brand; align-items: flex-start; text-align: left; }
+  .loader-energy { grid-area: ring; margin: 0; }
+  .loader-status { grid-area: status; margin: 0; }
+  .loader-progress { grid-area: bar; margin: 0; }
+  .loader-motivation { grid-area: quote; margin: 0; text-align: left; }
+  .loader-footer { grid-area: footer; margin: 0; }
+
+  .energy-ring { width: 108px; height: 108px; }
+  .energy-inner { width: 94px; height: 94px; }
+  .loader-logo { width: 44px; height: 44px; font-size: 15px; }
+  .loader-brand h1 { font-size: 17px; }
+  .loader-motivation p { font-size: 12px; }
+
+  .loader-glow { display: none; }
+}
+
+@media (max-height: 420px) {
+  .loader-footer { display: none; }
+  .loader-motivation { display: none; }
+}
+
+/* ==========================================
+   ORIENTATION-SAFE GAME LAYOUT
+   The immersive game must survive a rotation.
+========================================== */
+
+/* Use dvh where supported so mobile browser chrome is accounted for. */
+@supports (height: 100dvh) {
+  html.pgzx1-immersive .app-shell {
+    height: 100dvh;
+  }
+}
+
+/* Landscape: the bottom nav eats vertical space the quiz needs. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.pgzx1-immersive .bottom-nav,
+  html.pgzx1-immersive .topbar {
+    display: none;
+  }
+
+  html.pgzx1-immersive .app-shell {
+    padding-bottom: 0;
+  }
+
+  html.pgzx1-immersive .app-modal,
+  .app-modal.is-fullscreen {
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  html.pgzx1-immersive .modal-header,
+  .app-modal.is-fullscreen .modal-header {
+    margin-bottom: 10px;
+  }
+
+  html.pgzx1-immersive .modal-header h2 {
+    font-size: 15px;
+  }
+
+  /* Two columns: question on the left, answers on the right. Far more
+     thumb-friendly than scrolling a 375px-tall column. */
+  html.pgzx1-immersive .app-modal .modal-content,
+  .app-modal.is-fullscreen .modal-content {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  html.pgzx1-immersive .quiz-head,
+  html.pgzx1-immersive .quiz-progress,
+  html.pgzx1-immersive .quiz-feedback {
+    grid-column: 1 / -1;
+  }
+
+  html.pgzx1-immersive .quiz-question,
+  .app-modal.is-fullscreen .quiz-question {
+    margin: 0;
+    font-size: clamp(14px, 2.4vw, 19px);
+  }
+
+  html.pgzx1-immersive .quiz-options,
+  .app-modal.is-fullscreen .quiz-options {
+    margin: 0;
+    gap: 7px;
+    overflow-y: auto;
+    max-height: 100%;
+  }
+
+  html.pgzx1-immersive .answer-btn,
+  .app-modal.is-fullscreen .answer-btn {
+    padding: 9px 12px;
+  }
+
+  html.pgzx1-immersive .answer-text,
+  .app-modal.is-fullscreen .answer-text {
+    font-size: 13px;
+  }
+
+  html.pgzx1-immersive .quiz-actions {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
+
+  html.pgzx1-immersive .quiz-summary,
+  .app-modal.is-fullscreen .quiz-summary {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+
+/* Very short landscape: drop the streak grid to keep the summary visible. */
+@media (orientation: landscape) and (max-height: 400px) {
+  html.pgzx1-immersive .summary-score strong {
+    font-size: 26px;
+  }
+
+  html.pgzx1-immersive .summary-grid {
+    gap: 6px;
+  }
+
+  html.pgzx1-immersive .summary-grid > div {
+    padding: 8px;
   }
 }
