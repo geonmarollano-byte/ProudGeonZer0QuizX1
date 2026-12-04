@@ -652,11 +652,28 @@ button:active {
 }
 
 .modal-close {
-  width: 36px;
-  height: 36px;
+  /* 44px is the minimum comfortable touch target. At 36px this was one
+     of the hardest controls to hit on a phone, and it is the only way
+     out of a fullscreen dialog. */
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-2);
+}
+
+.modal-close:hover {
+  border-color: var(--cyan);
+}
+
+.modal-close:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 .modal-content {
@@ -1764,7 +1781,10 @@ html.pgzx1-immersive .app-modal .modal-content {
 
   display: flex;
   flex-direction: column;
-  gap: 0;
+
+  /* Must match the base gap. This was 0, which collapsed every control
+     in Settings and Profile onto each other in fullscreen mode. */
+  gap: var(--page-gap);
 }
 
 /* Center the question block and use the extra room for bigger targets. */
@@ -2348,6 +2368,8 @@ html.pgzx1-immersive .quiz-summary {
 .field {
   display: grid;
   gap: 7px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field > span {
@@ -2359,15 +2381,25 @@ html.pgzx1-immersive .quiz-summary {
 }
 
 .field input {
+  /* width:100% plus padding plus a border overflows its parent unless
+     border-box is guaranteed, which clips the border. Everything here
+     keeps the box inside its container at any width. */
+  box-sizing: border-box;
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 12px 14px;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px; /* 16px stops iOS zooming on focus */
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 12px;
+
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .field input:focus-visible {
@@ -2671,4 +2703,584 @@ html.pgzx1-no-animations *::after {
     margin-bottom: 10px;
     padding-bottom: 10px;
   }
+}
+
+/* ==================================================================
+   PHASE 2D LAYOUT HARDENING
+   Fullscreen mode swapped .modal-content to display:flex column, which
+   changed how margins and gaps behave for every module that was written
+   against the default grid. These rules restore consistent, breathable
+   spacing in BOTH modes rather than only the default one.
+   ================================================================== */
+
+/* --- Settings: controls must never touch each other ------------- */
+
+.app-modal .settings-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.app-modal .choice-group {
+  gap: 10px;
+}
+
+.app-modal .toggle-row + .toggle-row {
+  margin-top: 10px;
+}
+
+/* In flex mode the toggle rows are flex items and ignore grid gaps, so
+   they get an explicit separation instead. */
+html.pgzx1-immersive .app-modal .toggle-row + .toggle-row,
+html.pgzx1-immersive .app-modal .settings-actions,
+html.pgzx1-immersive .app-modal .choice {
+  margin-top: 0;
+}
+
+html.pgzx1-immersive .app-modal .toggle-row {
+  margin-bottom: 10px;
+}
+
+html.pgzx1-immersive .app-modal .settings-actions {
+  margin-bottom: 14px;
+}
+
+/* Section headings need air above them in flex mode, where the previous
+   grid gap no longer applies. */
+html.pgzx1-immersive .app-modal .section-label {
+  margin-top: 22px;
+  margin-bottom: 10px;
+}
+
+html.pgzx1-immersive .app-modal .section-label:first-child {
+  margin-top: 0;
+}
+
+/* --- Profile / Settings: inputs stay inside their border --------- */
+
+.app-modal .field input,
+.app-modal #profileName,
+.app-modal #profileAvatar,
+.app-modal #resetConfirm {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* The form itself must not be wider than the dialog content. */
+.app-modal .profile-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-modal .profile-form > * {
+  min-width: 0;
+}
+
+/* --- Profile: identity block in both modes ---------------------- */
+
+html.pgzx1-immersive .app-modal .profile-identity {
+  margin-bottom: 4px;
+}
+
+/* --- Statistics: keep tiles even in flex mode ------------------- */
+
+html.pgzx1-immersive .app-modal .stat-tiles {
+  margin-top: 14px;
+}
+
+html.pgzx1-immersive .app-modal .breakdown,
+html.pgzx1-immersive .app-modal .run-list {
+  margin-top: 2px;
+}
+
+/* --- Shared: last child should not add trailing space ----------- */
+
+.app-modal .modal-content > *:last-child {
+  margin-bottom: 0;
+}
+
+/* --- Safety net: nothing inside a dialog may exceed it ---------- */
+
+.app-modal .modal-content * {
+  max-width: 100%;
+}
+
+.app-modal .modal-content img,
+.app-modal .modal-content svg {
+  height: auto;
+}
+
+/* Text must wrap rather than push a scrollbar onto the dialog. */
+.app-modal .modal-content p,
+.app-modal .modal-content li,
+.app-modal .modal-content strong,
+.app-modal .modal-content small {
+  overflow-wrap: anywhere;
+}
+
+/* ==================================================================
+   PHASE 2D — ACHIEVEMENTS / COLLECTION / LEADERBOARD
+   ================================================================== */
+
+/* Single source of vertical rhythm for dialog content. Both the default
+   grid and the immersive flex column read this, which is what stops
+   spacing from collapsing in fullscreen mode. */
+:root {
+  --page-gap: 14px;
+}
+
+.app-modal .modal-content {
+  gap: var(--page-gap);
+}
+
+/* ---------- ACHIEVEMENTS ---------- */
+
+.ach-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 88% 18%, rgba(255, 189, 66, .16), transparent 55%),
+    var(--surface-2);
+}
+
+.ach-ring {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    conic-gradient(
+      var(--gold) 0turn,
+      var(--green) calc(var(--ring-value, 0) * .01turn),
+      rgba(120, 165, 255, .14) calc(var(--ring-value, 0) * .01turn)
+    );
+}
+
+.ach-ring-inner {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: var(--surface);
+  text-align: center;
+  line-height: 1.1;
+}
+
+.ach-ring-inner strong {
+  font-size: 19px;
+}
+
+.ach-ring-inner span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.ach-summary-text {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.ach-summary-text strong {
+  font-size: 16px;
+}
+
+.ach-summary-text small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ach-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.ach-card.is-unlocked {
+  border-color: rgba(255, 189, 66, .38);
+  background:
+    linear-gradient(120deg, rgba(255, 189, 66, .1), transparent 60%),
+    var(--surface-2);
+}
+
+.ach-card.is-locked {
+  opacity: .78;
+}
+
+.ach-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  border-radius: 12px;
+  background: rgba(120, 165, 255, .1);
+}
+
+.ach-card.is-unlocked .ach-icon {
+  background: rgba(255, 189, 66, .16);
+}
+
+.ach-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.ach-body strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.ach-body small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ach-date,
+.ach-progress-text {
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ach-progress {
+  display: block;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: rgba(120, 165, 255, .14);
+  overflow: hidden;
+}
+
+.ach-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan), var(--green));
+}
+
+.ach-progress-fill.is-bronze {
+  background: linear-gradient(90deg, #c98b5a, #e0b184);
+}
+
+.ach-progress-fill.is-silver {
+  background: linear-gradient(90deg, #9fb3d1, #d6e2f2);
+}
+
+.ach-progress-fill.is-gold {
+  background: linear-gradient(90deg, var(--gold), #ffe9b0);
+}
+
+.ach-tier {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.ach-tier.is-bronze {
+  color: #e0b184;
+  border-color: rgba(201, 139, 90, .45);
+}
+
+.ach-tier.is-silver {
+  color: #d6e2f2;
+  border-color: rgba(159, 179, 209, .45);
+}
+
+.ach-tier.is-gold {
+  color: var(--gold);
+  border-color: rgba(255, 189, 66, .45);
+}
+
+.ach-tier:empty {
+  display: none;
+}
+
+/* ---------- COLLECTION ---------- */
+
+.col-lede {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.col-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 11px;
+}
+
+.col-tile {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  padding: 14px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface-2);
+}
+
+.col-tile.is-owned {
+  border-color: rgba(25, 210, 139, .42);
+  background:
+    linear-gradient(150deg, rgba(25, 210, 139, .12), transparent 65%),
+    var(--surface-2);
+}
+
+.col-tile.is-locked {
+  opacity: .76;
+}
+
+.col-icon {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.col-tile strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.col-tile small {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.col-owned {
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .7px;
+  text-transform: uppercase;
+}
+
+.col-count {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* ---------- LEADERBOARD ---------- */
+
+.lb-scope {
+  margin: 0 0 14px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.lb-scope strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.lb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface-2);
+}
+
+.lb-row.is-gold {
+  border-color: rgba(255, 189, 66, .45);
+}
+
+.lb-row.is-silver {
+  border-color: rgba(159, 179, 209, .4);
+}
+
+.lb-row.is-bronze {
+  border-color: rgba(201, 139, 90, .4);
+}
+
+.lb-rank {
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.lb-main {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.lb-main strong {
+  font-size: 15px;
+}
+
+.lb-main small {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.lb-stats {
+  display: grid;
+  gap: 1px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lb-time {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ---------- RESPONSIVE ---------- */
+
+@media (max-width: 420px) {
+  .ach-summary {
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .ach-ring {
+    width: 70px;
+    height: 70px;
+  }
+
+  .ach-ring-inner {
+    width: 54px;
+    height: 54px;
+  }
+
+  .ach-card {
+    gap: 10px;
+    padding: 11px 12px;
+  }
+
+  .ach-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .col-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+
+  /* The time column is the least useful on a narrow screen. */
+  .lb-row {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+  }
+
+  .lb-time {
+    display: none;
+  }
+}
+
+/* ---------- AWARDS BANNER ACTIONS ---------- */
+
+.achievement-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.achievement-actions .achievement-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+.achievement-btn.is-quiet {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--border);
+}
+
+.achievement-btn.is-quiet:hover {
+  border-color: var(--cyan);
+}
+
+/* ---------- TOUCH TARGET FLOOR ---------- */
+
+/* Anything the player taps inside a dialog is at least 44px tall. */
+.app-modal .modal-close,
+.app-modal .btn-primary,
+.app-modal .btn-secondary,
+.app-modal .btn-danger,
+.app-modal .choice,
+.app-modal .modal-option,
+.app-modal .answer-btn,
+.app-modal .form-actions > button {
+  min-height: 44px;
+}
+
+/* The switch keeps its proportions but gains an invisible hit area. */
+.app-modal .switch {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.app-modal .switch input {
+  min-height: 44px;
 }

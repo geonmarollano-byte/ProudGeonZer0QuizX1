@@ -237,9 +237,14 @@
           <h2>Unlock Your Potential</h2>
           <p>Every question brings you closer to mastery.</p>
         </div>
-        <button class="achievement-btn" onclick="openAchievements()">
-          View Awards →
-        </button>
+        <div class="achievement-actions">
+          <button class="achievement-btn" onclick="openAchievements()">
+            View Awards →
+          </button>
+          <button class="achievement-btn is-quiet" onclick="openCollection()">
+            Collection
+          </button>
+        </div>
       </section>
 
     </main>
@@ -288,11 +293,17 @@
   <script src="js/core/audio.js" defer></script>
   <script src="js/core/fullscreen.js" defer></script>
   <script src="js/data/questions.js" defer></script>
+  <script src="js/data/achievements.js" defer></script>
   <script src="js/game/quiz-engine.js" defer></script>
+  <script src="js/game/achievement-engine.js" defer></script>
   <script src="js/systems/play.js" defer></script>
   <script src="js/systems/statistics.js" defer></script>
   <script src="js/systems/profile.js" defer></script>
   <script src="js/systems/settings.js" defer></script>
+  <script src="js/systems/achievements.js" defer></script>
+  <script src="js/systems/collection.js" defer></script>
+  <script src="js/systems/leaderboard.js" defer></script>
+  <script src="js/systems/progression.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/loader.js" defer></script>
 </body>

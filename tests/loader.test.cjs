@@ -55,6 +55,30 @@ const SETTINGS_CODE = fs.readFileSync(
   path.join(PROJECT_ROOT, "js/systems/settings.js"),
   "utf8"
 );
+const ACHIEVEMENTS_DATA_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/data/achievements.js"),
+  "utf8"
+);
+const ACHIEVEMENT_ENGINE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/game/achievement-engine.js"),
+  "utf8"
+);
+const ACHIEVEMENTS_MODULE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/achievements.js"),
+  "utf8"
+);
+const COLLECTION_MODULE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/collection.js"),
+  "utf8"
+);
+const LEADERBOARD_MODULE_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/leaderboard.js"),
+  "utf8"
+);
+const PROGRESSION_CODE = fs.readFileSync(
+  path.join(PROJECT_ROOT, "js/systems/progression.js"),
+  "utf8"
+);
 const HTML_SOURCE = fs.readFileSync(
   path.join(PROJECT_ROOT, "index.html"),
   "utf8"
@@ -445,6 +469,18 @@ function loadPlay(env) {
 function loadApp(env) {
   loadStore(env);
   vm.runInContext(APP_CODE, env.window);
+}
+
+function loadProgression(env) {
+  loadStore(env);
+  loadUI(env);
+  loadQuiz(env);
+  vm.runInContext(ACHIEVEMENTS_DATA_CODE, env.window);
+  vm.runInContext(ACHIEVEMENT_ENGINE_CODE, env.window);
+  vm.runInContext(ACHIEVEMENTS_MODULE_CODE, env.window);
+  vm.runInContext(COLLECTION_MODULE_CODE, env.window);
+  vm.runInContext(LEADERBOARD_MODULE_CODE, env.window);
+  vm.runInContext(PROGRESSION_CODE, env.window);
 }
 
 function loadUI(env) {
@@ -2554,6 +2590,348 @@ test("a disabled fullscreen API still leaves the game usable", () => {
   assert.strictEqual(state.apiSupported, false);
   assert.strictEqual(state.immersive, true, "the CSS layer still engages");
   assert.strictEqual(state.active, true);
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2d: achievement conditions                                    */
+/* ------------------------------------------------------------------ */
+
+test("every achievement condition is false on a fresh profile", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  const snapshot = env.window.PGZX1AchievementEngine.buildSnapshot(
+    env.window.PGZX1Store.getState(),
+    env.window.PGZX1Store.getStats()
+  );
+
+  assert.deepStrictEqual(
+    Array.from(env.window.PGZX1AchievementEngine.evaluate(snapshot)),
+    []
+  );
+  assert.deepStrictEqual(
+    Array.from(env.window.PGZX1AchievementEngine.evaluateCollection(snapshot)),
+    []
+  );
+});
+
+test("playing one quiz unlocks first-game and the starter badge", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", category: "Science", total: 10, correct: 6,
+    score: 630, xp: 90, bestStreak: 3
+  });
+
+  const result = env.window.PGZX1Progression.sync();
+
+  assert.ok(result.ok);
+  assert.ok(
+    result.achievements.some((a) => a.id === "first-game"),
+    "first-game should unlock"
+  );
+  assert.ok(
+    result.collection.some((c) => c.id === "badge-starter"),
+    "starter badge should unlock"
+  );
+});
+
+test("achievements never unlock without the real threshold", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  const store = env.window.PGZX1Store;
+
+  // One short run: nowhere near 5 games or a 5 streak.
+  store.recordResult({
+    mode: "classic", category: "Science", total: 3, correct: 1,
+    score: 105, xp: 15, bestStreak: 1
+  });
+
+  // Evaluation happens on quiz completion, not on every store write.
+  env.window.PGZX1Progression.sync();
+
+  const unlocked = Object.keys(store.getState().achievements);
+
+  assert.ok(unlocked.includes("first-game"));
+  assert.ok(!unlocked.includes("five-games"), "5 games requires 5 runs");
+  assert.ok(!unlocked.includes("streak-5"), "5 streak requires 5 correct");
+  assert.ok(!unlocked.includes("xp-500"), "500 xp requires 500 xp");
+  assert.ok(
+    !unlocked.includes("perfect-run"),
+    "1/3 is not a perfect run"
+  );
+});
+
+test("a perfect run unlocks the flawless achievement", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "practice", category: "History", total: 5, correct: 5,
+    score: 525, xp: 75, bestStreak: 5
+  });
+
+  const result = env.window.PGZX1Progression.sync();
+  const ids = result.achievements.map((a) => a.id);
+
+  assert.ok(ids.includes("perfect-run"));
+  assert.ok(ids.includes("streak-5"));
+});
+
+test("best streak is persisted across runs and reloads", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  const store = env.window.PGZX1Store;
+
+  store.recordResult({
+    mode: "classic", total: 10, correct: 8, bestStreak: 7
+  });
+  assert.strictEqual(store.getStats().bestStreak, 7);
+
+  // A worse run must not lower the record.
+  store.recordResult({
+    mode: "classic", total: 10, correct: 4, bestStreak: 2
+  });
+  assert.strictEqual(store.getStats().bestStreak, 7);
+
+  const saved = JSON.parse(env.storage.get("pgzx1_player_v1"));
+  assert.strictEqual(saved.stats.bestStreak, 7);
+});
+
+test("achievement evaluation is idempotent", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", category: "Science", total: 10, correct: 10,
+    score: 1050, xp: 150, bestStreak: 10
+  });
+
+  const first = env.window.PGZX1Progression.sync();
+  assert.ok(first.achievements.length > 0);
+
+  const countAfterFirst = Object.keys(
+    env.window.PGZX1Store.getState().achievements
+  ).length;
+
+  // Replaying the same evaluation must award nothing new.
+  const second = env.window.PGZX1Progression.sync();
+  assert.strictEqual(second.achievements.length, 0);
+  assert.strictEqual(second.collection.length, 0);
+  assert.strictEqual(
+    Object.keys(env.window.PGZX1Store.getState().achievements).length,
+    countAfterFirst
+  );
+});
+
+test("quiz-complete event drives the progression sync", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", category: "Science", total: 10, correct: 9,
+    score: 945, xp: 135, bestStreak: 6
+  });
+
+  env.window.dispatchEvent(
+    new env.CustomEvent("pgzx1:quiz-complete", {
+      detail: { recorded: true, mode: "classic" }
+    })
+  );
+
+  const unlocked = Object.keys(env.window.PGZX1Store.getState().achievements);
+  assert.ok(unlocked.length > 0, "the listener must evaluate on completion");
+  assert.ok(unlocked.includes("first-game"));
+});
+
+test("an unrecorded run is not evaluated", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.dispatchEvent(
+    new env.CustomEvent("pgzx1:quiz-complete", {
+      detail: { recorded: false }
+    })
+  );
+
+  assert.strictEqual(
+    Object.keys(env.window.PGZX1Store.getState().achievements).length,
+    0
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2d: modules render real data                                  */
+/* ------------------------------------------------------------------ */
+
+test("achievements module shows unlocked and locked entries", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "classic", category: "Science", total: 10, correct: 10,
+    score: 1050, xp: 150, bestStreak: 10
+  });
+  env.window.PGZX1Progression.sync();
+
+  env.window.PGZX1AchievementsModule.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("First Steps"), "unlocked title renders");
+  assert.ok(html.includes("is-unlocked"));
+  assert.ok(html.includes("is-locked"), "locked entries still listed");
+  assert.ok(html.includes("of "), "total count shown");
+  assert.ok(!/undefined|NaN/.test(html));
+});
+
+test("achievements module starts empty without inventing progress", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1AchievementsModule.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("0"), "zero unlocked");
+  assert.ok(!html.includes("is-unlocked"), "nothing unlocked yet");
+  assert.ok(!/undefined|NaN/.test(html));
+});
+
+test("collection module lists every item and marks ownership", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Store.recordResult({
+    mode: "timed", category: "Technology", total: 10, correct: 9,
+    score: 945, xp: 135, bestStreak: 6
+  });
+  env.window.PGZX1Progression.sync();
+
+  env.window.PGZX1Collection.open();
+  const html = env.elements.get("modalContent").innerHTML;
+  const catalogue = env.window.PGZX1Achievements;
+
+  assert.ok(html.includes("is-owned"), "earned items are marked");
+  assert.ok(html.includes("is-locked"), "the rest are not");
+  // Every catalogue title must appear.
+  catalogue.collection.forEach((entry) => {
+    assert.ok(html.includes(entry.title), "missing " + entry.id);
+  });
+});
+
+test("leaderboard ranks real runs and refuses to invent players", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  const store = env.window.PGZX1Store;
+
+  store.recordResult({ mode: "classic", total: 10, correct: 5, score: 525, xp: 75 });
+  store.recordResult({ mode: "classic", total: 10, correct: 10, score: 1050, xp: 150 });
+  store.recordResult({ mode: "timed", total: 10, correct: 7, score: 735, xp: 105 });
+
+  env.window.PGZX1Leaderboard.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(html.includes("1,050"), "best score appears");
+  // The best score must be ranked above the others.
+  assert.ok(
+    html.indexOf("1,050") < html.indexOf("735"),
+    "ranking is descending by score"
+  );
+  assert.ok(
+    /personal best board/i.test(html),
+    "the scope is stated, not implied"
+  );
+  assert.ok(
+    !/other players.*score/i.test(html) || /does not have/i.test(html),
+    "no fabricated rivals"
+  );
+});
+
+test("leaderboard with no runs shows an empty state, not zeros", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  env.window.PGZX1Leaderboard.open();
+  const html = env.elements.get("modalContent").innerHTML;
+
+  assert.ok(/No runs recorded yet/.test(html));
+});
+
+test("order of ranked runs is deterministic on a tie", () => {
+  const env = createEnvironment({ readyState: "loading" });
+  loadProgression(env);
+
+  const rank = env.window.PGZX1Leaderboard.rank;
+  const runs = [
+    { score: 500, accuracy: 80, at: "2026-01-01T00:00:00.000Z", total: 10 },
+    { score: 500, accuracy: 90, at: "2026-02-01T00:00:00.000Z", total: 10 }
+  ];
+
+  const ordered = rank(runs);
+  assert.strictEqual(ordered[0].accuracy, 90, "better accuracy wins a tie");
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 2d: layout contracts                                          */
+/* ------------------------------------------------------------------ */
+
+test("fullscreen mode does not collapse dialog spacing", () => {
+  // Regression: the immersive rule set gap to 0, which pushed every
+  // Settings control flush against the next one.
+  const rules = [
+    ...CSS_SOURCE.matchAll(
+      /html\.pgzx1-immersive \.app-modal \.modal-content \{([\s\S]*?)\n\}/g
+    )
+  ];
+
+  assert.ok(rules.length > 0, "expected the immersive content rule");
+
+  rules.forEach((rule) => {
+    assert.ok(
+      !/gap:\s*0;/.test(rule[1]),
+      "gap must never be zero in fullscreen"
+    );
+  });
+
+  assert.ok(
+    rules.some((rule) => /gap:\s*var\(--page-gap\)/.test(rule[1])),
+    "fullscreen spacing must come from the shared variable"
+  );
+});
+
+test("both modes share one spacing variable", () => {
+  assert.ok(/:root \{[\s\S]*?--page-gap:/.test(CSS_SOURCE));
+  assert.ok(/\.app-modal \.modal-content \{[^}]*--page-gap/.test(CSS_SOURCE));
+});
+
+test("profile input cannot overflow its border", () => {
+  const rule = CSS_SOURCE.match(/\.field input \{([\s\S]*?)\n\}/);
+  assert.ok(rule);
+  assert.ok(/box-sizing:\s*border-box/.test(rule[1]), "border-box required");
+  assert.ok(/max-width:\s*100%/.test(rule[1]));
+  assert.ok(/min-width:\s*0/.test(rule[1]));
+  assert.ok(/appearance:\s*none/.test(rule[1]), "native styling stripped");
+});
+
+test("settings controls keep a gap between them", () => {
+  const actions = CSS_SOURCE.match(
+    /\.app-modal \.settings-actions \{([\s\S]*?)\n\}/
+  );
+  assert.ok(actions, "expected a settings-actions rule");
+  assert.ok(/gap:\s*(1[0-9]|[2-9][0-9])px/.test(actions[1]), "needs spacing");
+
+  const choice = CSS_SOURCE.match(/\.app-modal \.choice-group \{([\s\S]*?)\n\}/);
+  assert.ok(choice);
+  assert.ok(/gap:\s*(8|9|1[0-9])px/.test(choice[1]));
+});
+
+test("no dialog child can exceed the dialog", () => {
+  assert.ok(
+    /\.app-modal \.modal-content \* \{[^}]*max-width:\s*100%/.test(CSS_SOURCE)
+  );
 });
 
 /* ------------------------------------------------------------------ */
