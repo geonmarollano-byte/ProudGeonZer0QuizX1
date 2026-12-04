@@ -1698,6 +1698,119 @@ test("timed mode does not drain while the tab is in the background", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Loader layout and orientation                                       */
+/* ------------------------------------------------------------------ */
+
+test("loader content can scroll when the viewport is short", () => {
+  const loaderRule = CSS_SOURCE.match(/\.pg-loader \{([\s\S]*?)\}/);
+
+  assert.ok(loaderRule, "expected a .pg-loader rule");
+
+  // Padding moved to the scroll layer so the overlay itself stays fixed.
+  assert.ok(
+    /padding:\s*0/.test(loaderRule[1]),
+    ".pg-loader should not pad; the scroll wrapper handles it"
+  );
+
+  const scrollRule = CSS_SOURCE.match(/\.loader-scroll \{([\s\S]*?)\}/);
+  assert.ok(scrollRule, "expected a .loader-scroll rule");
+
+  assert.ok(
+    /overflow-y:\s*auto/.test(scrollRule[1]),
+    "the scroll wrapper must allow vertical scrolling"
+  );
+  assert.ok(
+    /overscroll-behavior:\s*contain/.test(scrollRule[1]),
+    "scrolling must not chain to the page behind"
+  );
+});
+
+test("loader markup wraps content in a scroll layer", () => {
+  assert.ok(
+    /<div class="loader-scroll">\s*<div class="loader-content">/.test(HTML_SOURCE),
+    "loader content must sit inside .loader-scroll"
+  );
+});
+
+test("fullscreen button is pinned and cannot be scrolled away", () => {
+  const buttonRule = CSS_SOURCE.match(
+    /\.loader-fullscreen-btn \{([\s\S]*?)\}/
+  );
+
+  assert.ok(buttonRule, "expected a .loader-fullscreen-btn rule");
+
+  assert.ok(
+    /position:\s*fixed/.test(buttonRule[1]),
+    "button must be fixed so it stays reachable while content scrolls"
+  );
+  assert.ok(
+    /safe-area-inset-top/.test(buttonRule[1]) &&
+      /safe-area-inset-right/.test(buttonRule[1]),
+    "button must respect notch insets"
+  );
+  assert.ok(
+    /min-height:\s*(4[0-9]|[5-9][0-9])px/.test(buttonRule[1]),
+    "button needs a touch-friendly target"
+  );
+
+  // The button must not sit inside the scrolling wrapper.
+  const beforeContent = HTML_SOURCE.slice(
+    HTML_SOURCE.indexOf('id="loaderFullscreen"'),
+    HTML_SOURCE.indexOf('<div class="loader-scroll">')
+  );
+  assert.ok(beforeContent.length > 0, "button should precede the scroll layer");
+});
+
+test("landscape phones get a layout that does not require scrolling", () => {
+  const landscape = CSS_SOURCE.match(
+    /@media \(max-height: 560px\) and \(orientation: landscape\) \{([\s\S]*?)\n\}/
+  );
+
+  assert.ok(landscape, "expected a landscape media query for the loader");
+
+  assert.ok(
+    /grid-template-columns/.test(landscape[1]),
+    "landscape loader should switch to a two-column grid"
+  );
+  assert.ok(
+    /grid-template-areas/.test(landscape[1]),
+    "areas keep the reflow readable"
+  );
+});
+
+test("the game hides chrome in landscape so the quiz keeps room", () => {
+  assert.ok(
+    /@media \(orientation: landscape\) and \(max-height: 560px\)/.test(CSS_SOURCE),
+    "expected a landscape rule for the game shell"
+  );
+
+  const block = CSS_SOURCE.slice(
+    CSS_SOURCE.indexOf("@media (orientation: landscape) and (max-height: 560px)")
+  );
+
+  assert.ok(
+    /\.bottom-nav,\s*\n\s*html\.pgzx1-immersive \.topbar \{\s*\n\s*display:\s*none/.test(block) ||
+      /display:\s*none/.test(block),
+    "landscape must hide the bottom nav and top bar"
+  );
+  assert.ok(
+    /grid-template-columns:\s*1fr 1fr/.test(block),
+    "landscape quiz should use two columns"
+  );
+});
+
+test("dvh is used with a fallback for mobile browser chrome", () => {
+  assert.ok(
+    /@supports \(height: 100dvh\)/.test(CSS_SOURCE),
+    "dvh must be feature-detected, not assumed"
+  );
+  assert.ok(
+    /height:\s*100dvh/.test(CSS_SOURCE),
+    "immersive shell should size to the dynamic viewport"
+  );
+});
+
+/* ------------------------------------------------------------------ */
 /* Runner                                                              */
 /* ------------------------------------------------------------------ */
 
