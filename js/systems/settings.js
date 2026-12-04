@@ -25,6 +25,19 @@
     return ui()?.escapeHtml(value) ?? String(value ?? "");
   }
 
+  // One place that answers "can this device do fullscreen, and is it on".
+  function fsCheck() {
+    const manager = window.PGZX1Fullscreen;
+    if (!manager) return { supported: false, active: false };
+
+    const state = manager.getState?.() || {};
+    return {
+      supported: state.apiSupported !== false,
+      active:
+        Boolean(state.active) || manager.preferenceEnabled?.() === true
+    };
+  }
+
   /* ---------- LIVE APPLICATION ---------- */
 
   // Applied at load and on every change so the document reflects settings
@@ -136,6 +149,18 @@
           : `<p class="modal-note">Sound effects are not supported by
              this browser, so the option is hidden.</p>`
       }
+      ${
+        fsCheck().supported
+          ? toggleRow(
+              "settingFullscreen",
+              "Fullscreen",
+              "Hides the browser and the preview frame",
+              fsCheck().active,
+              false
+            )
+          : `<p class="modal-note">Fullscreen is not available in this
+             browser or preview, so the option is hidden.</p>`
+      }
 
       <h3 class="section-label">Data</h3>
       <div class="settings-actions">
@@ -191,6 +216,29 @@
         activeStore.updateSettings({ animations: enabled });
         applyAnimations(enabled);
         setNote(enabled ? "Animations on." : "Animations off.");
+      });
+
+    /* Fullscreen — the manager owns the pending first-gesture request
+       and the stored flag, so the control just forwards the choice. */
+    document
+      .getElementById("settingFullscreen")
+      ?.addEventListener("change", (event) => {
+        const wants = event.target.checked;
+        const manager = window.PGZX1Fullscreen;
+
+        if (!manager) {
+          setNote("Fullscreen is not available.");
+          event.target.checked = false;
+          return;
+        }
+
+        manager.setPreference(wants);
+
+        setNote(
+          wants
+            ? "Fullscreen is on. Tap anywhere to enter it."
+            : "Fullscreen is off."
+        );
       });
 
     /* Sound — only rendered when the browser can actually produce it. */

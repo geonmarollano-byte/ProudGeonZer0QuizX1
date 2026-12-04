@@ -11,8 +11,19 @@
   const DOCUMENT_CLASS = "pgzx1-immersive";
   const STORAGE_KEY = "pgzx1_prefer_fullscreen";
 
+  // Native fullscreen can only start from a user gesture. When the player
+  // has opted in, the first interaction anywhere is used to grant it, so
+  // they are not forced to hunt for a button. Declared here because the
+  // restore-on-load block below runs at parse time.
+  const AUTO_EVENTS = ["pointerdown", "keydown", "touchend"];
+
   let immersive = false;
   let listeners = [];
+
+  // True once the player has opted in through Settings and we have not yet
+  // been able to act on it this session.
+  let autoPending = false;
+  let autoArmed = false;
 
   const root = () => document.documentElement;
 
@@ -97,13 +108,18 @@
 
   /* ---------- ENTER ---------- */
 
-  function enter() {
+  function enter(options = {}) {
     // Tier 2 is applied first and synchronously. If the Fullscreen API is
     // blocked (iframe without allow="fullscreen") or unsupported (iOS
     // Safari), the player still gets an immersive screen rather than a
     // button that appears to do nothing.
     applyImmersive(true);
-    rememberPreference(true);
+
+    if (!options.auto) {
+      rememberPreference(true);
+    }
+
+    autoPending = false;
 
     const el = root();
 
@@ -135,6 +151,7 @@
   function exit() {
     applyImmersive(false);
     rememberPreference(false);
+    autoPending = false;
 
     if (apiElement()) {
       try {
@@ -195,6 +212,86 @@
   // so this only restores the CSS layer.
   if (readPreference()) {
     applyImmersive(true);
+
+    // Wait for the first gesture to upgrade to real fullscreen.
+    autoPending = true;
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", armAuto);
+    } else {
+      armAuto();
+    }
+  }
+
+  /* ---------- AUTO REQUEST ---------- */
+
+  function disarmAuto() {
+    autoArmed = false;
+    AUTO_EVENTS.forEach((type) => {
+      document.removeEventListener(type, handleFirstGesture, true);
+    });
+  }
+
+  function handleFirstGesture(event) {
+    if (!autoArmed) return;
+
+    // A keyboard gesture must be a real key, not a modifier or Escape.
+    if (event.type === "keydown" && (event.altKey || event.ctrlKey ||
+        event.metaKey || event.key === "Escape")) {
+      return;
+    }
+
+    disarmAuto();
+
+    if (!autoPending) return;
+
+    // Do not hijack a click that is already doing something important,
+    // such as leaving fullscreen.
+    if (event.type === "pointerdown" && event.button > 0) return;
+
+    enter({ auto: true });
+  }
+
+  function armAuto() {
+    if (autoArmed) return;
+
+    autoArmed = true;
+    AUTO_EVENTS.forEach((type) => {
+      document.addEventListener(type, handleFirstGesture, true);
+    });
+  }
+
+  /*
+   * Called by Settings. `enabled` is the stored preference: turn it on and
+   * the next gesture requests fullscreen; turn it off and we leave.
+   */
+  function setPreference(enabled) {
+    const on = Boolean(enabled);
+
+    if (on) {
+      rememberPreference(true);
+
+      // Apply the immersive layout right away so the player sees the
+      // result of the switch immediately; the next gesture upgrades it
+      // to real browser fullscreen.
+      applyImmersive(true);
+
+      autoPending = true;
+      armAuto();
+      notify();
+      return getState();
+    }
+
+    autoPending = false;
+    disarmAuto();
+    rememberPreference(false);
+
+    if (getState().active) return exit();
+    notify();
+    return getState();
+  }
+
+  function preferenceEnabled() {
+    return readPreference();
   }
 
   window.PGZX1Fullscreen = Object.freeze({
@@ -203,6 +300,8 @@
     toggle,
     getState,
     subscribe,
+    setPreference,
+    preferenceEnabled,
     isImmersive: () => immersive
   });
 

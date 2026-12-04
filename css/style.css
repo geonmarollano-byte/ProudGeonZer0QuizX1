@@ -84,9 +84,14 @@ button:active {
 }
 
 .app-shell {
-  width: min(100% - 40px, 1250px);
-  margin: auto;
-  padding-bottom: 105px;
+  /* Full-bleed. Panels inside the shell (cards, tiles) can still be
+     centered, but the shell itself owns the whole viewport. */
+  width: 100%;
+  max-width: 1250px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: calc(105px + env(safe-area-inset-bottom));
 }
 
 /* HEADER */
@@ -97,7 +102,6 @@ button:active {
   align-items: center;
   justify-content: space-between;
   gap: 15px;
-  border-bottom: 1px solid var(--border);
 }
 
 .brand {
@@ -601,20 +605,38 @@ button:active {
 /* MODAL */
 
 .app-modal {
-  width: min(92%, 480px);
-  max-height: 85vh;
-  margin: auto;
-  padding: 24px;
-  border: 1px solid var(--border);
-  border-radius: 22px;
+  /* Full-bleed: the dialog is the screen, not a card floating on it.
+     Width, height and padding are all fluid so it fits any viewport
+     without ever producing horizontal overflow. */
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
   color: var(--text);
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: none;
+
+  display: flex;
+  flex-direction: column;
+}
+
+@supports (height: 100dvh) {
+  .app-modal {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
 }
 
 .app-modal::backdrop {
-  background: rgba(0, 0, 15, .72);
-  backdrop-filter: blur(5px);
+  background: var(--bg);
 }
 
 .modal-header {
@@ -641,6 +663,13 @@ button:active {
   display: grid;
   gap: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+
+  /* Take the remaining height so the header stays put while the body
+     scrolls, instead of the whole page scrolling. */
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
 }
 
 .modal-option {
@@ -1703,8 +1732,7 @@ html.pgzx1-immersive .pg-loader {
    staying a 480px card. Markup is unchanged; only the presentation
    switches. */
 
-html.pgzx1-immersive .app-modal,
-.app-modal.is-fullscreen {
+html.pgzx1-immersive .app-modal {
   width: 100%;
   max-width: 100%;
   height: 100dvh;
@@ -1724,14 +1752,12 @@ html.pgzx1-immersive .app-modal,
   flex-direction: column;
 }
 
-html.pgzx1-immersive .app-modal::backdrop,
-.app-modal.is-fullscreen::backdrop {
+html.pgzx1-immersive .app-modal::backdrop {
   background: var(--bg);
 }
 
 /* Keep the content scrollable inside a fullscreen dialog. */
-html.pgzx1-immersive .app-modal .modal-content,
-.app-modal.is-fullscreen .modal-content {
+html.pgzx1-immersive .app-modal .modal-content {
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1742,37 +1768,31 @@ html.pgzx1-immersive .app-modal .modal-content,
 }
 
 /* Center the question block and use the extra room for bigger targets. */
-html.pgzx1-immersive .quiz-question,
-.app-modal.is-fullscreen .quiz-question {
+html.pgzx1-immersive .quiz-question {
   margin-top: auto;
   font-size: clamp(18px, 4.2vw, 26px);
 }
 
-html.pgzx1-immersive .quiz-options,
-.app-modal.is-fullscreen .quiz-options {
+html.pgzx1-immersive .quiz-options {
   margin-bottom: auto;
   gap: 12px;
 }
 
-html.pgzx1-immersive .answer-btn,
-.app-modal.is-fullscreen .answer-btn {
+html.pgzx1-immersive .answer-btn {
   padding: 16px;
 }
 
-html.pgzx1-immersive .answer-text,
-.app-modal.is-fullscreen .answer-text {
+html.pgzx1-immersive .answer-text {
   font-size: clamp(14px, 3.6vw, 17px);
 }
 
-html.pgzx1-immersive .answer-key,
-.app-modal.is-fullscreen .answer-key {
+html.pgzx1-immersive .answer-key {
   width: 32px;
   height: 32px;
   font-size: 13px;
 }
 
-html.pgzx1-immersive .quiz-summary,
-.app-modal.is-fullscreen .quiz-summary {
+html.pgzx1-immersive .quiz-summary {
   margin: auto 0;
   width: 100%;
   max-width: 520px;
@@ -1934,14 +1954,12 @@ html.pgzx1-immersive .quiz-summary,
     padding-bottom: 0;
   }
 
-  html.pgzx1-immersive .app-modal,
-  .app-modal.is-fullscreen {
+  html.pgzx1-immersive .app-modal {
     padding-top: max(10px, env(safe-area-inset-top));
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 
-  html.pgzx1-immersive .modal-header,
-  .app-modal.is-fullscreen .modal-header {
+  html.pgzx1-immersive .modal-header {
     margin-bottom: 10px;
   }
 
@@ -1951,8 +1969,7 @@ html.pgzx1-immersive .quiz-summary,
 
   /* Two columns: question on the left, answers on the right. Far more
      thumb-friendly than scrolling a 375px-tall column. */
-  html.pgzx1-immersive .app-modal .modal-content,
-  .app-modal.is-fullscreen .modal-content {
+  html.pgzx1-immersive .app-modal .modal-content {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 18px;
@@ -1966,27 +1983,23 @@ html.pgzx1-immersive .quiz-summary,
     grid-column: 1 / -1;
   }
 
-  html.pgzx1-immersive .quiz-question,
-  .app-modal.is-fullscreen .quiz-question {
+  html.pgzx1-immersive .quiz-question {
     margin: 0;
     font-size: clamp(14px, 2.4vw, 19px);
   }
 
-  html.pgzx1-immersive .quiz-options,
-  .app-modal.is-fullscreen .quiz-options {
+  html.pgzx1-immersive .quiz-options {
     margin: 0;
     gap: 7px;
     overflow-y: auto;
     max-height: 100%;
   }
 
-  html.pgzx1-immersive .answer-btn,
-  .app-modal.is-fullscreen .answer-btn {
+  html.pgzx1-immersive .answer-btn {
     padding: 9px 12px;
   }
 
-  html.pgzx1-immersive .answer-text,
-  .app-modal.is-fullscreen .answer-text {
+  html.pgzx1-immersive .answer-text {
     font-size: 13px;
   }
 
@@ -1995,8 +2008,7 @@ html.pgzx1-immersive .quiz-summary,
     margin-top: 8px;
   }
 
-  html.pgzx1-immersive .quiz-summary,
-  .app-modal.is-fullscreen .quiz-summary {
+  html.pgzx1-immersive .quiz-summary {
     grid-column: 1 / -1;
     margin: 0;
   }
@@ -2608,5 +2620,55 @@ html.pgzx1-no-animations *::after {
 
   .form-actions > button {
     flex: 1 1 100%;
+  }
+}
+
+/* ==================================================================
+   FULLSCREEN CONSOLIDATION
+   Fullscreen now exists in two places only: the loading screen button
+   and the Settings toggle. Everything else renders full-bleed by
+   default, so no screen needs a panel or a dedicated control.
+   ================================================================== */
+
+/* The dialog no longer scrolls as one block; the body does. The header
+   stays visible so the close control is always reachable. */
+.app-modal .modal-header {
+  flex: 0 0 auto;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-modal .modal-header h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(17px, 4.4vw, 21px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Desktop: keep the content in a readable column rather than letting
+   prose stretch across a 27" monitor. */
+@media (min-width: 900px) {
+  .app-modal .modal-content {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+}
+
+/* Small phones: the header close button must stay a comfortable target. */
+@media (max-width: 420px) {
+  .app-modal {
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .app-modal .modal-header {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
   }
 }

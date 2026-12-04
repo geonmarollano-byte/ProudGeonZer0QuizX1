@@ -458,50 +458,16 @@
     openDialog();
   }
 
-  /* ---------- FULLSCREEN INTEGRATION ---------- */
-
-  function fs() {
-    return window.PGZX1Fullscreen || null;
-  }
-
-  function syncFullscreenButton(state) {
-    const button = get("quizFullscreenToggle");
-    if (!button) return;
-
-    button.setAttribute("aria-pressed", state.active ? "true" : "false");
-    button.setAttribute(
-      "aria-label",
-      state.active ? "Exit fullscreen" : "Enter fullscreen"
-    );
-    button.classList.toggle("is-active", state.active);
-  }
-
-  function initializeFullscreen() {
-    const button = get("quizFullscreenToggle");
-    const manager = fs();
-
-    if (!button || !manager) return;
-
-    button.addEventListener("click", () => {
-      manager.toggle();
-    });
-
-    manager.subscribe(syncFullscreenButton);
-    syncFullscreenButton(manager.getState());
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initializeFullscreen);
-  } else {
-    initializeFullscreen();
-  }
+  /* ---------- FULLSCREEN ----------
+     The quiz no longer owns a fullscreen control. Fullscreen is offered on
+     the loading screen and in Settings only; the quiz simply renders into
+     the full-bleed dialog. */
 
   window.PGZX1Play = Object.freeze({
     openModes,
     start,
     startForCategory,
     quit,
-    isActive: () => Boolean(session),
-    syncFullscreenButton
+    isActive: () => Boolean(session)
   });
 })();
