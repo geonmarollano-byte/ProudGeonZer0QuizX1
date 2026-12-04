@@ -120,21 +120,16 @@ function startDailyChallenge() {
 
 function openCategories() {
   openModal("Quiz Categories", `
-    <button class="modal-option" onclick="selectCategory('Science')">
-      🔬 Science
-    </button>
-    <button class="modal-option" onclick="selectCategory('Mathematics')">
-      📐 Mathematics
-    </button>
-    <button class="modal-option" onclick="selectCategory('History')">
-      📜 History
-    </button>
-    <button class="modal-option" onclick="selectCategory('Technology')">
-      💻 Technology
-    </button>
-    <button class="modal-option" onclick="selectCategory('General Knowledge')">
-      🌎 General Knowledge
-    </button>
+    <button type="button" class="modal-option"
+      onclick="selectCategory('Science')">Science</button>
+    <button type="button" class="modal-option"
+      onclick="selectCategory('Mathematics')">Mathematics</button>
+    <button type="button" class="modal-option"
+      onclick="selectCategory('History')">History</button>
+    <button type="button" class="modal-option"
+      onclick="selectCategory('Technology')">Technology</button>
+    <button type="button" class="modal-option"
+      onclick="selectCategory('General Knowledge')">General Knowledge</button>
   `);
 }
 

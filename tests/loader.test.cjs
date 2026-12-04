@@ -2935,6 +2935,116 @@ test("no dialog child can exceed the dialog", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Visual regressions found from screenshots                           */
+/* ------------------------------------------------------------------ */
+
+test("the toggle switch cannot be stretched into an egg", () => {
+  // Regression: a min-height:44px on the switch label stretched the
+  // height:100% track into a circle-plus tail.
+  const floor = CSS_SOURCE.match(/\.app-modal \.switch \{([\s\S]*?)\n\}/);
+  assert.ok(floor, "expected the dialog switch rule");
+
+  assert.ok(
+    !/min-height:\s*4[0-9]px/.test(floor[1]),
+    "the switch label must not have a tall min-height"
+  );
+  assert.ok(
+    /height:\s*28px/.test(floor[1]),
+    "the switch must stay 28px tall"
+  );
+
+  const track = CSS_SOURCE.match(/\n\.switch-track \{([\s\S]*?)\n\}/);
+  assert.ok(track);
+  assert.ok(
+    /border-radius:\s*999px/.test(track[1]),
+    "the track must stay a pill"
+  );
+});
+
+test("the switch still has a 44px tap area", () => {
+  // Size must come from padding around the graphic, not from stretching it.
+  assert.ok(
+    /\.app-modal \.toggle-row \.switch::after \{[^}]*inset:\s*-10px/.test(
+      CSS_SOURCE
+    ),
+    "an invisible enlarged hit area is required"
+  );
+});
+
+test("the profile input border is never clipped by its focus ring", () => {
+  const focus = CSS_SOURCE.match(/\.field input:focus-visible \{([\s\S]*?)\n\}/);
+  assert.ok(focus, "expected a focus-visible rule");
+
+  // A positive outline-offset draws outside the border box, where the
+  // scrolling content clips it and the border looks broken.
+  const offset = focus[1].match(/outline-offset:\s*(-?\d+)px/);
+  assert.ok(offset, "focus ring needs an explicit offset");
+  assert.ok(
+    Number(offset[1]) <= 0,
+    "outline-offset must not push the ring outside the border"
+  );
+});
+
+test("settings rows are compact horizontal pills", () => {
+  const choice = CSS_SOURCE.match(/\n\.choice \{([\s\S]*?)\n\}/);
+  assert.ok(choice);
+
+  assert.ok(/border-radius:\s*999px/.test(choice[1]), "pill shape");
+  assert.ok(/min-height:\s*44px/.test(choice[1]), "still touch-friendly");
+
+  // Compact: padding must be small enough that five rows fit a phone.
+  const padding = choice[1].match(/padding:\s*(\d+)px/);
+  assert.ok(padding && Number(padding[1]) <= 12, "rows must be shallow");
+
+  const group = CSS_SOURCE.match(/\n\.choice-group \{([\s\S]*?)\n\}/);
+  const gap = group[1].match(/gap:\s*(\d+)px/);
+  assert.ok(gap && Number(gap[1]) <= 8, "small gap between rows");
+});
+
+test("settings actions sit side by side to save a row", () => {
+  const actions = CSS_SOURCE.match(
+    /\.app-modal \.settings-actions \{([\s\S]*?)\n\}/
+  );
+  assert.ok(actions);
+  assert.ok(
+    /grid-template-columns:\s*1fr 1fr/.test(actions[1]),
+    "export and reset should share one line"
+  );
+});
+
+test("mode cards are centred", () => {
+  const card = CSS_SOURCE.match(/\n\.mode-card \{([\s\S]*?)\n\}/);
+  assert.ok(card);
+  assert.ok(/align-items:\s*center/.test(card[1]));
+  assert.ok(/text-align:\s*center/.test(card[1]));
+});
+
+test("category rows are centred and use a divider, not boxes", () => {
+  const option = CSS_SOURCE.match(/\n\.modal-option \{([\s\S]*?)\n\}/);
+  assert.ok(option);
+
+  assert.ok(/justify-content:\s*center/.test(option[1]), "centred content");
+  assert.ok(/text-align:\s*center/.test(option[1]));
+  assert.ok(
+    /border-bottom:\s*1px solid/.test(option[1]),
+    "a hairline divider instead of a full box"
+  );
+  assert.ok(
+    !/border:\s*1px solid var\(--border\);/.test(option[1]),
+    "no heavy four-sided border"
+  );
+});
+
+test("profile identity card clips to its radius", () => {
+  const identity = CSS_SOURCE.match(/\n\.profile-identity \{([\s\S]*?)\n\}/);
+  assert.ok(identity);
+  assert.ok(
+    /overflow:\s*hidden/.test(identity[1]),
+    "the gradient must not bleed past the rounded border"
+  );
+});
+
+/* ------------------------------------------------------------------ */
 /* Runner                                                              */
 /* ------------------------------------------------------------------ */
 
